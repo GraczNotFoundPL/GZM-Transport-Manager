@@ -24,7 +24,7 @@ jobs:
           targets: x86_64-pc-windows-msvc
 
       - name: Zainstaluj zależności npm
-        run: npm install
+        run: npm install --legacy-peer-deps
 
       - name: Zbuduj aplikację Windows (.exe / .msi)
         run: npx --yes @tauri-apps/cli@2 build --target x86_64-pc-windows-msvc
