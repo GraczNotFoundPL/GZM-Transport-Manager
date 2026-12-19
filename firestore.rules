@@ -169,6 +169,73 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidBugReport(data) {
+      return data.keys().hasAll([
+          'reporterUsername',
+          'reporterDisplayName',
+          'category',
+          'title',
+          'description',
+          'appVersion',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'reporterUsername',
+          'reporterDisplayName',
+          'category',
+          'title',
+          'description',
+          'appVersion',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.reporterUsername is string && data.reporterUsername.size() >= 1 && data.reporterUsername.size() <= 40
+        && data.reporterDisplayName is string && data.reporterDisplayName.size() >= 1 && data.reporterDisplayName.size() <= 80
+        && data.category in ['bug', 'idea', 'other']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 1500
+        && data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 40
+        && data.status in ['new', 'reviewed', 'resolved']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAccountRequest(data) {
+      return data.keys().hasAll([
+          'currentUsername',
+          'currentDisplayName',
+          'requestedPasswordChange',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'currentUsername',
+          'currentDisplayName',
+          'requestedUsername',
+          'requestedDisplayName',
+          'requestedPasswordChange',
+          'reason',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.currentUsername is string && data.currentUsername.size() >= 1 && data.currentUsername.size() <= 40
+        && data.currentDisplayName is string && data.currentDisplayName.size() >= 1 && data.currentDisplayName.size() <= 80
+        && (!('requestedUsername' in data) || (data.requestedUsername is string && data.requestedUsername.size() <= 32))
+        && (!('requestedDisplayName' in data) || (data.requestedDisplayName is string && data.requestedDisplayName.size() <= 80))
+        && data.requestedPasswordChange is bool
+        && (!('reason' in data) || (data.reason is string && data.reason.size() <= 500))
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
     // 4. Collection Rules
     match /system/{statusId} {
       // Public single-document read for live maintenance check & latest version info (no PII)
@@ -257,6 +324,49 @@ service cloud.firestore {
         ])
         && isAdmin();
       allow delete: if isSignedIn() && isValidUsername(username) && isAdmin();
+    }
+
+    match /bugReports/{reportId} {
+      // Betatesters can submit validated bug/idea reports; only verified admins can read/update/delete
+      allow create: if isValidId(reportId)
+        && isValidBugReport(incoming())
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time;
+      allow get: if isValidId(reportId) && isAdmin();
+      allow list: if isAdmin();
+      allow update: if isSignedIn()
+        && isValidId(reportId)
+        && isValidBugReport(incoming())
+        && incoming().reporterUsername == existing().reporterUsername
+        && incoming().reporterDisplayName == existing().reporterDisplayName
+        && incoming().category == existing().category
+        && incoming().title == existing().title
+        && incoming().description == existing().description
+        && incoming().appVersion == existing().appVersion
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isSignedIn() && isValidId(reportId) && isAdmin();
+    }
+
+    match /accountRequests/{requestId} {
+      // Betatesters can request username/displayName/password-reset changes (no plaintext password!)
+      allow create: if isValidId(requestId)
+        && isValidAccountRequest(incoming())
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time;
+      allow get: if isValidId(requestId) && isAdmin();
+      allow list: if isAdmin();
+      allow update: if isSignedIn()
+        && isValidId(requestId)
+        && isValidAccountRequest(incoming())
+        && incoming().currentUsername == existing().currentUsername
+        && incoming().currentDisplayName == existing().currentDisplayName
+        && incoming().requestedPasswordChange == existing().requestedPasswordChange
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isSignedIn() && isValidId(requestId) && isAdmin();
     }
   }
 }

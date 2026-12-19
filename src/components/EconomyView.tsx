@@ -1,5 +1,5 @@
 import React from 'react';
-import { Landmark, TrendingUp, TrendingDown } from 'lucide-react';
+import { Landmark, TrendingUp, TrendingDown, ShieldCheck, UserPlus, UserMinus } from 'lucide-react';
 import { GameState, PolicySettings } from '../types/transit';
 import { formatClock, formatPln } from '../services/simulationEngine';
 
@@ -8,27 +8,38 @@ interface EconomyViewProps {
   onUpdatePolicies: (policies: PolicySettings) => void;
   onTakeLoan: (amount: number) => void;
   onRepayLoan: (amount: number) => void;
+  onHireInspector: () => void;
+  onFireInspector: () => void;
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
   tickets: 'Bilety pasażerskie',
   subsidy: 'Dopłata ZTM / kapitał',
   fuel: 'Paliwo i energia',
-  salaries: 'Wynagrodzenia kierowców',
+  salaries: 'Wynagrodzenia kadry',
   maintenance: 'Serwis i utrzymanie',
+  wash: 'Myjnia zajezdni',
   bus_purchase: 'Zakup pojazdu',
   bus_sale: 'Sprzedaż pojazdu',
   bonus: 'Premia reputacyjna',
   fine: 'Kary i odsetki',
+  fare_fine: 'Mandaty za brak biletu',
   loan: 'Kredyt bankowy',
 };
+
+const INSPECTOR_DAILY_SALARY = 240;
 
 export const EconomyView: React.FC<EconomyViewProps> = ({
   state,
   onUpdatePolicies,
   onTakeLoan,
   onRepayLoan,
+  onHireInspector,
+  onFireInspector,
 }) => {
+  const inspectorsCount = state.ticketInspectorsCount ?? 0;
+  const evasionPct = Math.max(2, 14 - inspectorsCount * 2);
+  const todayFines = state.todayFareFines ?? 0;
   const todayProfit = state.todayRevenue - state.todayExpenses;
   const onTimePct =
     state.todayTotalSamples > 0
@@ -207,6 +218,61 @@ export const EconomyView: React.FC<EconomyViewProps> = ({
                     </button>
                   ))}
                 </div>
+              </div>
+            </div>
+
+            <div className="bg-[#0D1016] border border-[#1E2533] rounded-xl p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[#F5B700]" />
+                  Kontrolerzy biletów
+                </h2>
+                <span className="font-mono text-xs font-bold text-[#F5B700] tabular-nums">
+                  {inspectorsCount} os.
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                <div className="p-2 rounded-lg bg-[#12161F] border border-[#1E2533]">
+                  <div className="text-[10px] text-slate-400">Jazda na gapę</div>
+                  <div className={`font-mono font-bold tabular-nums mt-0.5 ${evasionPct <= 4 ? 'text-emerald-400' : evasionPct <= 8 ? 'text-[#F5B700]' : 'text-red-400'}`}>
+                    {evasionPct}%
+                  </div>
+                </div>
+                <div className="p-2 rounded-lg bg-[#12161F] border border-[#1E2533]">
+                  <div className="text-[10px] text-slate-400">Mandaty dziś</div>
+                  <div className="font-mono font-bold tabular-nums text-emerald-400 mt-0.5">
+                    +{formatPln(todayFines)}
+                  </div>
+                </div>
+                <div className="p-2 rounded-lg bg-[#12161F] border border-[#1E2533]">
+                  <div className="text-[10px] text-slate-400">Koszt dzienny</div>
+                  <div className="font-mono font-bold tabular-nums text-slate-200 mt-0.5">
+                    {formatPln(inspectorsCount * INSPECTOR_DAILY_SALARY)}
+                  </div>
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                Każdy kontroler obniża jazdę bez biletu o 2% (min. 2%) i generuje wpływy z mandatów.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={state.cash < 1500}
+                  onClick={onHireInspector}
+                  className="px-3 py-1.5 text-xs font-bold bg-[#F5B700] text-[#050608] rounded-lg hover:bg-[#fbbf24] disabled:opacity-40 inline-flex items-center gap-1.5"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  Zatrudnij (1 500 zł)
+                </button>
+                <button
+                  type="button"
+                  disabled={inspectorsCount <= 0}
+                  onClick={onFireInspector}
+                  className="px-3 py-1.5 text-xs font-semibold bg-[#1B2230] border border-[#2E3A50] text-white rounded-lg hover:bg-[#263042] disabled:opacity-40 inline-flex items-center gap-1.5"
+                >
+                  <UserMinus className="w-3.5 h-3.5" />
+                  Zwolnij 1 os.
+                </button>
               </div>
             </div>
 

@@ -200,6 +200,117 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "BugReport": {
+      "title": "BugReport",
+      "description": "Zgłoszenie błędu lub propozycja funkcji wysłane przez betatestera z gry.",
+      "type": "object",
+      "properties": {
+        "reporterUsername": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "reporterDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "enum": ["bug", "idea", "other"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "appVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "reviewed", "resolved"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "reporterUsername",
+        "reporterDisplayName",
+        "category",
+        "title",
+        "description",
+        "appVersion",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AccountChangeRequest": {
+      "title": "AccountChangeRequest",
+      "description": "Prośba betatestera o zmianę loginu, nazwy wyświetlanej lub reset hasła (bez tajnych haseł).",
+      "type": "object",
+      "properties": {
+        "currentUsername": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "currentDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "requestedUsername": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "requestedDisplayName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "requestedPasswordChange": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "currentUsername",
+        "currentDisplayName",
+        "requestedPasswordChange",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -218,6 +329,14 @@
     "/betaAccounts/{username}": {
       "schema": { "$ref": "#/entities/BetaAccount" },
       "description": "Dynamiczna lista kont betatesterów zarządzana przez administratora ze strony projektu i gry."
+    },
+    "/bugReports/{reportId}": {
+      "schema": { "$ref": "#/entities/BugReport" },
+      "description": "Zgłoszenia błędów i pomysłów od betatesterów (widoczne wyłącznie dla administratora)."
+    },
+    "/accountRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/AccountChangeRequest" },
+      "description": "Prośby o zmianę danych logowania betatesterów (widoczne wyłącznie dla administratora)."
     }
   }
 }

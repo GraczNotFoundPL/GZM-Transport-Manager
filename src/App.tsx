@@ -14,6 +14,7 @@ import {
   Bell,
 } from 'lucide-react';
 import {
+  ActiveIncident,
   AnnouncementChannel,
   AnnouncementRecord,
   AnnouncementTone,
@@ -44,7 +45,9 @@ import {
   formatClockFull,
   formatPln,
   getClosureRequirements,
+  spawnMassEventIncident,
   spawnRandomIncident,
+  spawnReplacementBusIncident,
   spawnStreetClosureIncident,
 } from './services/simulationEngine';
 import { CitySetupModal } from './components/CitySetupModal';
@@ -62,6 +65,13 @@ import { BetaWelcomeModal } from './components/BetaWelcomeModal';
 import { AdminView } from './components/AdminView';
 import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { RemoteNotificationsModal } from './components/RemoteNotificationsModal';
+import { WhatsNewModal } from './components/WhatsNewModal';
+import { UpdateBanner } from './components/UpdateBanner';
+import {
+  APP_VERSION,
+  WHATS_NEW_STORAGE_PREFIX,
+  isRemoteVersionNewer,
+} from './constants/version';
 import {
   BroadcastNotification,
   DEFAULT_SYSTEM_STATUS,
@@ -117,6 +127,15 @@ export default function App() {
     return null;
   });
   const [showBetaThanks, setShowBetaThanks] = useState(false);
+  const [showWhatsNew, setShowWhatsNew] = useState<boolean>(() => {
+    try {
+      return !localStorage.getItem(`${WHATS_NEW_STORAGE_PREFIX}${APP_VERSION}`);
+    } catch {
+      return true;
+    }
+  });
+  const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
+  const [pendingEditorLineId, setPendingEditorLineId] = useState<string | null>(null);
   const [systemStatus, setSystemStatus] = useState<SystemStatusDoc>(DEFAULT_SYSTEM_STATUS);
   const [remoteNotifications, setRemoteNotifications] = useState<BroadcastNotification[]>([]);
   const [seenNotifIds, setSeenNotifIds] = useState<string[]>(() => {
@@ -143,6 +162,12 @@ export default function App() {
             ...parsed,
             gtfsSource: parsed.gtfsSource ?? 'Wbudowana paczka GZM GTFS',
             settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
+            buses: parsed.buses.map((b) => ({
+              ...b,
+              cleanliness: b.cleanliness ?? 100,
+            })),
+            ticketInspectorsCount: parsed.ticketInspectorsCount ?? 0,
+            todayFareFines: parsed.todayFareFines ?? 0,
           };
         }
       }
@@ -289,6 +314,8 @@ export default function App() {
         let todayKm = prev.todayKm;
         let todayOnTimeSamples = prev.todayOnTimeSamples;
         let todayTotalSamples = prev.todayTotalSamples;
+        let todayFareFines = prev.todayFareFines ?? 0;
+        let satisfaction = prev.satisfaction;
         let cash = prev.cash;
         let transactions = prev.transactions;
         let buses = prev.buses;
@@ -328,6 +355,9 @@ export default function App() {
           );
           const loanInterest = Math.round(prev.loanBalance * 0.008);
 
+          const inspectorsCount = prev.ticketInspectorsCount ?? 0;
+          const inspectorPayroll = inspectorsCount * 240;
+
           if (payroll > 0) {
             cash -= payroll;
             transactions = appendTx(transactions, {
@@ -336,6 +366,16 @@ export default function App() {
               category: 'salaries',
               description: `Dzienne wynagrodzenia kierowców (${prev.drivers.length} os.)`,
               amount: -payroll,
+            });
+          }
+          if (inspectorPayroll > 0) {
+            cash -= inspectorPayroll;
+            transactions = appendTx(transactions, {
+              day: nextDay + 1,
+              minute: 0,
+              category: 'salaries',
+              description: `Dzienne wynagrodzenia kontrolerów (${inspectorsCount} os.)`,
+              amount: -inspectorPayroll,
             });
           }
           if (fixedMaint > 0) {
@@ -365,6 +405,7 @@ export default function App() {
           todayKm = 0;
           todayOnTimeSamples = 0;
           todayTotalSamples = 0;
+          todayFareFines = 0;
           nextDay += 1;
         }
 
@@ -419,7 +460,15 @@ export default function App() {
               updatedBusWear.set(b.busId, km);
             }
 
-            const totalStepRev = stepTicketRev + stepSubsidy;
+            const inspectorsCount = prev.ticketInspectorsCount ?? 0;
+            const evasionRatio = Math.max(0.02, 0.14 - inspectorsCount * 0.02);
+            const effectiveTicketRev = stepTicketRev * (1 - evasionRatio);
+            const stepFines =
+              inspectorsCount > 0 && Math.random() < Math.min(0.65, 0.18 * inspectorsCount)
+                ? Math.round(stepPax * evasionRatio * 0.55 * 110)
+                : 0;
+
+            const totalStepRev = effectiveTicketRev + stepSubsidy + stepFines;
             cash += totalStepRev - stepFuelCost;
             todayRevenue += totalStepRev;
             todayExpenses += stepFuelCost;
@@ -428,6 +477,7 @@ export default function App() {
             todayKm += stepKm;
             todayOnTimeSamples += onTimeHits;
             todayTotalSamples += activeNow.length;
+            todayFareFines += stepFines;
 
             const wearRate =
               prev.policies.maintenanceBudget === 'premium'
@@ -442,8 +492,28 @@ export default function App() {
                 ...b,
                 mileageKm: b.mileageKm + km,
                 condition: Math.max(20, b.condition - km * wearRate),
+                cleanliness: Math.max(10, (b.cleanliness ?? 100) - km * 0.085),
               };
             });
+
+            // Cleanliness gently impacts passenger satisfaction
+            const avgClean =
+              buses.reduce((acc, b) => acc + (b.cleanliness ?? 100), 0) / Math.max(1, buses.length);
+            if (avgClean < 45) {
+              satisfaction = Math.max(20, satisfaction - 0.12);
+            } else if (avgClean > 82 && satisfaction < 95) {
+              satisfaction = Math.min(100, satisfaction + 0.04);
+            }
+
+            if (stepFines >= 100) {
+              transactions = appendTx(transactions, {
+                day: nextDay,
+                minute: nextTime,
+                category: 'fare_fine',
+                description: `Mandaty wystawione przez kontrolerów (${inspectorsCount} os.)`,
+                amount: stepFines,
+              });
+            }
 
             if (Math.floor(nextTime / 60) !== Math.floor(prev.timeMinutes / 60)) {
               transactions = appendTx(transactions, {
@@ -451,7 +521,7 @@ export default function App() {
                 minute: nextTime,
                 category: 'tickets',
                 description: `Wpływy godzinowe z biletów i dopłat ZTM (${activeNow.length} bryg.)`,
-                amount: Math.round(totalStepRev * 6),
+                amount: Math.round((effectiveTicketRev + stepSubsidy) * 6),
               });
             }
           }
@@ -489,6 +559,7 @@ export default function App() {
           day: nextDay,
           timeMinutes: nextTime,
           cash,
+          satisfaction,
           buses,
           incidents,
           transactions,
@@ -500,6 +571,7 @@ export default function App() {
           todayOnTimeSamples,
           todayTotalSamples,
           totalPassengersServed,
+          todayFareFines,
         };
       });
     }, 250);
@@ -645,6 +717,18 @@ export default function App() {
     pushToast('Flota naprawiona', 'Wszystkie pojazdy mają 100% sprawności', 'success');
   };
 
+  const handleAdminWashAllBuses = () => {
+    setGameState((prev) =>
+      prev
+        ? {
+            ...prev,
+            buses: prev.buses.map((b) => ({ ...b, cleanliness: 100 })),
+          }
+        : prev
+    );
+    pushToast('Flota umyta', 'Wszystkie pojazdy mają 100% czystości', 'success');
+  };
+
   const handleAdminGrantBus = (modelId: string) => {
     const model = BUS_CATALOG.find((m) => m.id === modelId);
     if (!model) return;
@@ -748,6 +832,81 @@ export default function App() {
       }
       return { ...prev, incidents: [inc, ...prev.incidents] };
     });
+  };
+
+  const handleTriggerMassEvent = () => {
+    setGameState((prev) => {
+      if (!prev) return prev;
+      const inc = spawnMassEventIncident(prev);
+      if (!inc) return prev;
+      pushToast(
+        'Wydarzenie masowe!',
+        `${inc.title} · +${Math.round((inc.demandBoostFactor ?? 0.6) * 100)}% popytu`,
+        'info'
+      );
+      return { ...prev, incidents: [inc, ...prev.incidents] };
+    });
+  };
+
+  const handleTriggerReplacementBus = () => {
+    setGameState((prev) => {
+      if (!prev) return prev;
+      const inc = spawnReplacementBusIncident(prev);
+      if (!inc) return prev;
+      pushToast(
+        'Awaria tramwaju!',
+        `${inc.title} · Uruchom komunikację zastępczą (linia Z)`,
+        'warning'
+      );
+      if (prev.settings?.autoPauseOnMajorIncident) {
+        setPaused(true);
+      }
+      return { ...prev, incidents: [inc, ...prev.incidents] };
+    });
+  };
+
+  const handleQuickCreateReplacementLine = (incident: ActiveIncident) => {
+    const newId = `line-z-${Date.now()}`;
+    setGameState((prev) => {
+      if (!prev) return prev;
+      const existingZ = prev.lines.filter((l) => l.number.toUpperCase().startsWith('Z')).length;
+      const num = `Z${existingZ + 1}`;
+      const dirId = `dir-${Date.now()}-A`;
+      const newLine: BusLine = {
+        id: newId,
+        number: num,
+        name: `Zastępcza: ${incident.streetName.slice(0, 32)}`,
+        color: '#EF4444',
+        lineType: 'replacement',
+        active: true,
+        directions: [
+          {
+            id: dirId,
+            code: 'A',
+            name: 'Trasa zastępcza A',
+            headsign: 'Kliknij przystanki na mapie',
+            stops: [],
+            geometry: [],
+            totalDistanceKm: 0,
+            totalMinutes: 0,
+            routedViaOsrm: false,
+          },
+        ],
+        brigades: [
+          {
+            id: `brig-${Date.now()}-1`,
+            code: `${num}-01`,
+            busId: null,
+            driverId: null,
+            trips: [],
+          },
+        ],
+      };
+      return { ...prev, lines: [...prev.lines, newLine] };
+    });
+    setPendingEditorLineId(newId);
+    setActiveTab('lines');
+    pushToast('Utworzono linię zastępczą', 'Kliknij przystanki na mapie, aby wytyczyć trasę Z.', 'success');
   };
 
   const handleSaveDetour = (
@@ -905,6 +1064,7 @@ export default function App() {
             fleetNumber: `ZTM-${num}`,
             modelId: model.id,
             condition: 100,
+            cleanliness: 100,
             mileageKm: 0,
             purchasedDay: prev.day,
             inMaintenanceUntilDay: null,
@@ -919,6 +1079,83 @@ export default function App() {
           amount: -model.price,
         }),
       };
+    });
+  };
+
+  const handleWashBus = (busId: string) => {
+    const WASH_PRICE = 350;
+    setGameState((prev) => {
+      if (!prev || prev.cash < WASH_PRICE) return prev;
+      const bus = prev.buses.find((b) => b.id === busId);
+      if (!bus) return prev;
+      pushToast('Autobus umyty', `${bus.fleetNumber} · czystość 100%`, 'success');
+      return {
+        ...prev,
+        cash: prev.cash - WASH_PRICE,
+        buses: prev.buses.map((b) => (b.id === busId ? { ...b, cleanliness: 100 } : b)),
+        transactions: appendTx(prev.transactions, {
+          day: prev.day,
+          minute: prev.timeMinutes,
+          category: 'wash',
+          description: `Myjnia zajezdni — ${bus.fleetNumber}`,
+          amount: -WASH_PRICE,
+        }),
+      };
+    });
+  };
+
+  const handleWashAllBuses = () => {
+    const WASH_PRICE = 350;
+    setGameState((prev) => {
+      if (!prev) return prev;
+      const dirty = prev.buses.filter((b) => (b.cleanliness ?? 100) < 98);
+      if (dirty.length === 0) return prev;
+      const total = dirty.length * WASH_PRICE;
+      if (prev.cash < total) return prev;
+      pushToast('Flota umyta', `${dirty.length} poj. · ${formatPln(total)}`, 'success');
+      return {
+        ...prev,
+        cash: prev.cash - total,
+        buses: prev.buses.map((b) => ({ ...b, cleanliness: 100 })),
+        transactions: appendTx(prev.transactions, {
+          day: prev.day,
+          minute: prev.timeMinutes,
+          category: 'wash',
+          description: `Myjnia zajezdni — cała flota (${dirty.length} poj.)`,
+          amount: -total,
+        }),
+      };
+    });
+  };
+
+  const handleHireInspector = () => {
+    const HIRE_FEE = 1500;
+    setGameState((prev) => {
+      if (!prev || prev.cash < HIRE_FEE) return prev;
+      const nextCount = (prev.ticketInspectorsCount ?? 0) + 1;
+      pushToast('Zatrudniono kontrolera', `Łącznie w sieci: ${nextCount} os.`, 'success');
+      return {
+        ...prev,
+        cash: prev.cash - HIRE_FEE,
+        ticketInspectorsCount: nextCount,
+        transactions: appendTx(prev.transactions, {
+          day: prev.day,
+          minute: prev.timeMinutes,
+          category: 'salaries',
+          description: `Rekrutacja kontrolera biletów (#${nextCount})`,
+          amount: -HIRE_FEE,
+        }),
+      };
+    });
+  };
+
+  const handleFireInspector = () => {
+    setGameState((prev) => {
+      if (!prev) return prev;
+      const cur = prev.ticketInspectorsCount ?? 0;
+      if (cur <= 0) return prev;
+      pushToast('Zwolniono kontrolera', `Pozostało w sieci: ${cur - 1} os.`, 'info');
+      return { ...prev, ticketInspectorsCount: cur - 1 };
     });
   };
 
@@ -1082,6 +1319,17 @@ export default function App() {
     });
   };
 
+  const handleCloseWhatsNew = (dontShowAgain: boolean) => {
+    setShowWhatsNew(false);
+    if (dontShowAgain) {
+      try {
+        localStorage.setItem(`${WHATS_NEW_STORAGE_PREFIX}${APP_VERSION}`, '1');
+      } catch {
+        // ignore
+      }
+    }
+  };
+
   if (systemStatus.maintenanceEnabled) {
     return (
       <MaintenanceScreen
@@ -1095,7 +1343,8 @@ export default function App() {
     return (
       <>
         <LoginScreen onLogin={handleLogin} />
-        {(notifModalForceOpen || unreadRemoteNotifications.length > 0) && (
+        {showWhatsNew && <WhatsNewModal onClose={handleCloseWhatsNew} />}
+        {!showWhatsNew && (notifModalForceOpen || unreadRemoteNotifications.length > 0) && (
           <RemoteNotificationsModal
             notifications={
               notifModalForceOpen ? remoteNotifications : unreadRemoteNotifications
@@ -1236,6 +1485,15 @@ export default function App() {
         </div>
       </header>
 
+      {isRemoteVersionNewer(APP_VERSION, systemStatus.latestVersion) &&
+        !updateBannerDismissed && (
+          <UpdateBanner
+            latestVersion={systemStatus.latestVersion ?? ''}
+            downloadUrl={systemStatus.downloadUrl}
+            onDismiss={() => setUpdateBannerDismissed(true)}
+          />
+        )}
+
       <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
         {activeTab === 'map' && (
           <MapWorkspace
@@ -1247,6 +1505,9 @@ export default function App() {
             onAddCustomStop={handleAddCustomStop}
             onTriggerIncident={handleTriggerIncident}
             onTriggerStreetClosure={handleTriggerStreetClosure}
+            onTriggerMassEvent={handleTriggerMassEvent}
+            onTriggerReplacementBus={handleTriggerReplacementBus}
+            onQuickCreateReplacementLine={handleQuickCreateReplacementLine}
             onSaveDetour={handleSaveDetour}
             onResolveIncident={handleResolveIncident}
             onOpenAnnouncements={(incId) => {
@@ -1262,6 +1523,8 @@ export default function App() {
             simStateRef={simStateRef}
             simPaused={paused}
             simSpeed={simSpeed}
+            initialSelectedLineId={pendingEditorLineId}
+            onConsumeInitialLine={() => setPendingEditorLineId(null)}
             onUpdateLines={handleUpdateLines}
             onAddCustomStop={handleAddCustomStop}
           />
@@ -1279,6 +1542,8 @@ export default function App() {
             state={gameState}
             onBuyBus={handleBuyBus}
             onRepairBus={handleRepairBus}
+            onWashBus={handleWashBus}
+            onWashAllBuses={handleWashAllBuses}
             onSellBus={handleSellBus}
           />
         )}
@@ -1296,15 +1561,20 @@ export default function App() {
             onUpdatePolicies={handleUpdatePolicies}
             onTakeLoan={handleTakeLoan}
             onRepayLoan={handleRepayLoan}
+            onHireInspector={handleHireInspector}
+            onFireInspector={handleFireInspector}
           />
         )}
         {activeTab === 'settings' && (
           <SettingsView
             state={gameState}
             authSession={authSession}
+            systemStatus={systemStatus}
             onLogout={handleLogout}
             onUpdateSettings={handleUpdateSettings}
             onImportGtfsStops={handleImportGtfsStops}
+            onOpenWhatsNew={() => setShowWhatsNew(true)}
+            onNotify={(msg) => pushToast('Wysłano', msg, 'success')}
             onRestartTutorial={() => {
               try {
                 localStorage.removeItem(TUTORIAL_DISMISSED_KEY);
@@ -1326,8 +1596,11 @@ export default function App() {
             onSetTime={handleAdminSetTime}
             onTriggerIncident={handleTriggerIncident}
             onTriggerStreetClosure={handleTriggerStreetClosure}
+            onTriggerMassEvent={handleTriggerMassEvent}
+            onTriggerReplacementBus={handleTriggerReplacementBus}
             onResolveAllIncidents={handleAdminResolveAllIncidents}
             onRepairAllBuses={handleAdminRepairAllBuses}
+            onWashAllBuses={handleAdminWashAllBuses}
             onGrantBus={handleAdminGrantBus}
             onFreeRefreshCandidates={handleAdminFreeRefreshCandidates}
             onRestartTutorial={() => {
@@ -1384,8 +1657,13 @@ export default function App() {
           onContinue={() => setShowBetaThanks(false)}
         />
       )}
+      {/* What's New changelog modal */}
+      {showWhatsNew && !showBetaThanks && (
+        <WhatsNewModal onClose={handleCloseWhatsNew} />
+      )}
       {/* Live Remote Notifications from Admin Website */}
       {!showBetaThanks &&
+        !showWhatsNew &&
         (notifModalForceOpen || unreadRemoteNotifications.length > 0) && (
           <RemoteNotificationsModal
             notifications={

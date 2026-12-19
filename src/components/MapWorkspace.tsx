@@ -20,6 +20,8 @@ import {
   Search,
   Sparkles,
   MapPin,
+  Ticket,
+  RefreshCw,
 } from 'lucide-react';
 import {
   ActiveBusState,
@@ -39,6 +41,7 @@ import {
 import { calculateRoadRoute, distanceKm } from '../services/osmService';
 import { TransitMap } from './TransitMap';
 import { CustomStopInput, CustomStopModal } from './CustomStopModal';
+import { SipDepartureBoard } from './SipDepartureBoard';
 
 interface MapWorkspaceProps {
   state: GameState;
@@ -49,6 +52,9 @@ interface MapWorkspaceProps {
   onAddCustomStop: (data: CustomStopInput) => BusStop;
   onTriggerIncident: () => void;
   onTriggerStreetClosure: (reason: StreetClosureReason) => void;
+  onTriggerMassEvent: () => void;
+  onTriggerReplacementBus: () => void;
+  onQuickCreateReplacementLine: (incident: ActiveIncident) => void;
   onSaveDetour: (
     incidentId: string,
     lineId: string,
@@ -68,6 +74,9 @@ export const MapWorkspace: React.FC<MapWorkspaceProps> = ({
   onAddCustomStop,
   onTriggerIncident,
   onTriggerStreetClosure,
+  onTriggerMassEvent,
+  onTriggerReplacementBus,
+  onQuickCreateReplacementLine,
   onSaveDetour,
   onResolveIncident,
   onOpenAnnouncements,
@@ -499,6 +508,30 @@ export const MapWorkspace: React.FC<MapWorkspaceProps> = ({
                   </div>
                 )}
               </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setClosureMenuOpen(false);
+                  onTriggerMassEvent();
+                }}
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#273041] bg-[#0D1016]/95 text-sky-300 hover:border-sky-400 shadow-lg transition-all flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <Ticket className="w-3.5 h-3.5" />
+                Wydarzenie masowe
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setClosureMenuOpen(false);
+                  onTriggerReplacementBus();
+                }}
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#273041] bg-[#0D1016]/95 text-red-300 hover:border-red-400 shadow-lg transition-all flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Awaria tramwaju (Z)
+              </button>
             </>
           ) : (
             <div className="px-3.5 py-2 rounded-xl bg-[#0D1016]/95 border border-[#38BDF8]/80 shadow-2xl flex flex-wrap items-center gap-2.5 text-xs text-white">
@@ -583,6 +616,16 @@ export const MapWorkspace: React.FC<MapWorkspaceProps> = ({
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              {primaryBannerIncident.type === 'replacement_bus' && (
+                <button
+                  type="button"
+                  onClick={() => onQuickCreateReplacementLine(primaryBannerIncident)}
+                  className="px-3 py-1.5 text-xs font-bold bg-red-600 text-white rounded-lg hover:bg-red-500 transition-colors whitespace-nowrap flex items-center gap-1.5"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Utwórz linię Z
+                </button>
+              )}
               {primaryBannerIncident.requiresDetour &&
                 getClosureRequirements(primaryBannerIncident, state.lines).length > 0 && (
                   <button
@@ -735,50 +778,13 @@ export const MapWorkspace: React.FC<MapWorkspaceProps> = ({
           </div>
         )}
 
-        {/* Selected stop card */}
+        {/* Selected stop SDIP / SIP electronic departure board */}
         {!detourIncident && selectedStop && !selectedBus && (
-          <div className="absolute bottom-4 right-4 z-[420] w-72 bg-[#0D1016]/95 backdrop-blur border border-[#273041] rounded-xl p-4 shadow-2xl space-y-2 anim-scale-in">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="text-[11px] font-mono text-[#F5B700]">
-                  {selectedStop.isCustom
-                    ? 'Własny przystanek'
-                    : selectedStop.stopCode
-                    ? `GTFS · ${selectedStop.stopCode}`
-                    : 'Przystanek GTFS GZM'}
-                </div>
-                <div className="text-sm font-bold text-white">{selectedStop.name}</div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedStop(null)}
-                className="text-slate-400 hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="text-xs text-slate-300 space-y-1 pt-2 border-t border-[#1E2533]">
-              <div>
-                Gmina / ulica: {selectedStop.cityName ? `${selectedStop.cityName} · ` : ''}
-                {selectedStop.street ?? '—'}
-              </div>
-              <div className="font-mono tabular-nums">Popyt: {selectedStop.demand.toFixed(2)}×</div>
-              <div>Wiata: {selectedStop.shelter ? 'Tak' : 'Brak'}</div>
-            </div>
-            <div className="text-xs text-slate-400 pt-1">
-              Linie:{' '}
-              <span className="text-white font-mono">
-                {(() => {
-                  const nums = state.lines
-                    .filter((l) =>
-                      l.directions.some((d) => d.stops.some((s) => s.stopId === selectedStop.id))
-                    )
-                    .map((l) => l.number);
-                  return nums.length > 0 ? nums.join(', ') : 'brak';
-                })()}
-              </span>
-            </div>
-          </div>
+          <SipDepartureBoard
+            stop={selectedStop}
+            state={state}
+            onClose={() => setSelectedStop(null)}
+          />
         )}
       </div>
 
@@ -1210,7 +1216,22 @@ export const MapWorkspace: React.FC<MapWorkspaceProps> = ({
                         </div>
                       )}
 
+                      {inc.type === 'mass_event' && (
+                        <div className="text-[11px] text-sky-300 font-semibold">
+                          Wzrost popytu: +{Math.round((inc.demandBoostFactor ?? 0.5) * 100)}% pasażerów
+                        </div>
+                      )}
+
                       <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {inc.type === 'replacement_bus' && (
+                          <button
+                            type="button"
+                            onClick={() => onQuickCreateReplacementLine(inc)}
+                            className="px-2.5 py-1 text-[11px] font-bold bg-red-600 text-white rounded hover:bg-red-500"
+                          >
+                            Utwórz linię Z
+                          </button>
+                        )}
                         {inc.requiresDetour && reqs.length > 0 && (
                           <button
                             type="button"

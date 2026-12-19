@@ -12,6 +12,9 @@ import {
   RotateCcw,
   CheckCircle2,
   BookOpen,
+  Droplets,
+  Ticket,
+  RefreshCw,
 } from 'lucide-react';
 import { GameState, StreetClosureReason } from '../types/transit';
 import { AUTHORIZED_OPERATORS } from '../data/authUsers';
@@ -26,8 +29,11 @@ interface AdminViewProps {
   onSetTime: (minutes: number, advanceDay?: boolean) => void;
   onTriggerIncident: () => void;
   onTriggerStreetClosure: (reason: StreetClosureReason) => void;
+  onTriggerMassEvent: () => void;
+  onTriggerReplacementBus: () => void;
   onResolveAllIncidents: () => void;
   onRepairAllBuses: () => void;
+  onWashAllBuses: () => void;
   onGrantBus: (modelId: string) => void;
   onFreeRefreshCandidates: () => void;
   onRestartTutorial: () => void;
@@ -42,8 +48,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onSetTime,
   onTriggerIncident,
   onTriggerStreetClosure,
+  onTriggerMassEvent,
+  onTriggerReplacementBus,
   onResolveAllIncidents,
   onRepairAllBuses,
+  onWashAllBuses,
   onGrantBus,
   onFreeRefreshCandidates,
   onRestartTutorial,
@@ -244,6 +253,22 @@ export const AdminView: React.FC<AdminViewProps> = ({
               </button>
               <button
                 type="button"
+                onClick={onTriggerMassEvent}
+                className="px-3 py-1.5 text-xs font-semibold bg-sky-950/50 border border-sky-700/70 text-sky-200 rounded-lg hover:bg-sky-900/60 inline-flex items-center gap-1.5"
+              >
+                <Ticket className="w-3.5 h-3.5" />
+                Wydarzenie masowe
+              </button>
+              <button
+                type="button"
+                onClick={onTriggerReplacementBus}
+                className="px-3 py-1.5 text-xs font-semibold bg-red-950/50 border border-red-800/70 text-red-200 rounded-lg hover:bg-red-900/60 inline-flex items-center gap-1.5"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Awaria tramwaju (Z)
+              </button>
+              <button
+                type="button"
                 onClick={onResolveAllIncidents}
                 disabled={activeIncidentsCount === 0}
                 className="px-3 py-1.5 text-xs font-semibold bg-emerald-950/50 border border-emerald-700/70 text-emerald-300 rounded-lg hover:bg-emerald-900/60 disabled:opacity-40 inline-flex items-center gap-1.5"
@@ -268,6 +293,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
               >
                 <Wrench className="w-3.5 h-3.5" />
                 Napraw całą flotę (100%)
+              </button>
+              <button
+                type="button"
+                onClick={onWashAllBuses}
+                className="px-3 py-1.5 text-xs font-semibold bg-[#1B2230] border border-[#2E3A50] text-sky-300 rounded-lg hover:bg-[#263042] inline-flex items-center gap-1.5"
+              >
+                <Droplets className="w-3.5 h-3.5" />
+                Umyj całą flotę (100%)
               </button>
               <button
                 type="button"

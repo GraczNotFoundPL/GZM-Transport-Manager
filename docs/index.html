@@ -660,6 +660,16 @@
               </form>
               <div id="adminUsersList"></div>
             </div>
+
+            <div class="card" style="margin-top:16px; padding:18px;">
+              <h3 style="margin:0 0 8px; font-size:0.95rem;">Zgłoszenia błędów i pomysłów</h3>
+              <div id="adminBugReportsList"></div>
+            </div>
+
+            <div class="card" style="margin-top:16px; padding:18px;">
+              <h3 style="margin:0 0 8px; font-size:0.95rem;">Prośby o zmianę danych konta</h3>
+              <div id="adminAccountRequestsList"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -744,10 +754,14 @@
       const newUserName = document.getElementById('newUserName');
       const newUserAdmin = document.getElementById('newUserAdmin');
       const adminUsersList = document.getElementById('adminUsersList');
+      const adminBugReportsList = document.getElementById('adminBugReportsList');
+      const adminAccountRequestsList = document.getElementById('adminAccountRequestsList');
 
       let currentMaintEnabled = false;
       let adminNotifsUnsub = null;
       let adminUsersUnsub = null;
+      let adminBugsUnsub = null;
+      let adminReqsUnsub = null;
 
       function bytesToHex(bytes) {
         return Array.from(bytes)
@@ -1020,6 +1034,190 @@
         });
       }
 
+      function renderAdminBugReports(items) {
+        adminBugReportsList.innerHTML = '';
+        if (!items.length) {
+          const p = document.createElement('p');
+          p.style.fontSize = '0.8rem';
+          p.style.color = 'var(--muted)';
+          p.textContent = 'Brak zgłoszeń od testerów.';
+          adminBugReportsList.appendChild(p);
+          return;
+        }
+        items.forEach((b) => {
+          const row = document.createElement('div');
+          row.className = 'admin-row';
+          row.style.alignItems = 'flex-start';
+
+          const info = document.createElement('div');
+          info.style.flex = '1';
+          const titleEl = document.createElement('div');
+          titleEl.style.fontWeight = '700';
+          const catLabel = b.category === 'idea' ? '[POMYSŁ] ' : b.category === 'other' ? '[INNE] ' : '[BŁĄD] ';
+          titleEl.textContent = catLabel + (b.title || '') + (b.appVersion ? ' · v' + b.appVersion : '');
+          const descEl = document.createElement('div');
+          descEl.style.color = '#cbd5e1';
+          descEl.style.fontSize = '0.78rem';
+          descEl.style.whiteSpace = 'pre-line';
+          descEl.textContent = b.description || '';
+          const metaEl = document.createElement('div');
+          metaEl.style.color = 'var(--muted)';
+          metaEl.style.fontSize = '0.72rem';
+          metaEl.textContent = 'Od: ' + (b.reporterDisplayName || '') + ' (' + (b.reporterUsername || '') + ')';
+          info.appendChild(titleEl);
+          info.appendChild(descEl);
+          info.appendChild(metaEl);
+
+          const btns = document.createElement('div');
+          btns.style.display = 'flex';
+          btns.style.gap = '6px';
+          btns.style.flexShrink = '0';
+
+          const sel = document.createElement('select');
+          sel.style.background = 'var(--panel2)';
+          sel.style.color = 'var(--text)';
+          sel.style.border = '1px solid var(--border2)';
+          sel.style.borderRadius = '6px';
+          sel.style.padding = '5px 8px';
+          sel.style.fontSize = '0.75rem';
+          [
+            ['new', 'Nowe'],
+            ['reviewed', 'W trakcie'],
+            ['resolved', 'Rozwiązane'],
+          ].forEach(([val, lbl]) => {
+            const opt = document.createElement('option');
+            opt.value = val;
+            opt.textContent = lbl;
+            if ((b.status || 'new') === val) opt.selected = true;
+            sel.appendChild(opt);
+          });
+          sel.onchange = async () => {
+            try {
+              await updateDoc(doc(db, 'bugReports', b.id), {
+                status: sel.value,
+                updatedAt: serverTimestamp(),
+              });
+            } catch (err) {
+              showFeedback(err.message || 'Błąd zmiany statusu.', true);
+            }
+          };
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn btn-danger btn-sm';
+          delBtn.textContent = 'Usuń';
+          delBtn.onclick = async () => {
+            try {
+              await deleteDoc(doc(db, 'bugReports', b.id));
+              showFeedback('Usunięto zgłoszenie.');
+            } catch (err) {
+              showFeedback(err.message || 'Błąd usuwania zgłoszenia.', true);
+            }
+          };
+
+          btns.appendChild(sel);
+          btns.appendChild(delBtn);
+          row.appendChild(info);
+          row.appendChild(btns);
+          adminBugReportsList.appendChild(row);
+        });
+      }
+
+      function renderAdminAccountRequests(items) {
+        adminAccountRequestsList.innerHTML = '';
+        if (!items.length) {
+          const p = document.createElement('p');
+          p.style.fontSize = '0.8rem';
+          p.style.color = 'var(--muted)';
+          p.textContent = 'Brak próśb o zmianę danych konta.';
+          adminAccountRequestsList.appendChild(p);
+          return;
+        }
+        items.forEach((r) => {
+          const row = document.createElement('div');
+          row.className = 'admin-row';
+          row.style.alignItems = 'flex-start';
+
+          const info = document.createElement('div');
+          info.style.flex = '1';
+          const titleEl = document.createElement('div');
+          titleEl.style.fontWeight = '700';
+          titleEl.textContent = (r.currentDisplayName || '') + ' (' + (r.currentUsername || '') + ')';
+
+          const details = [];
+          if (r.requestedUsername) details.push('Nowy login: ' + r.requestedUsername);
+          if (r.requestedDisplayName) details.push('Nowa nazwa: ' + r.requestedDisplayName);
+          if (r.requestedPasswordChange) details.push('Prośba o reset hasła');
+          const detailEl = document.createElement('div');
+          detailEl.style.color = 'var(--yellow)';
+          detailEl.style.fontSize = '0.78rem';
+          detailEl.textContent = details.join(' · ');
+
+          info.appendChild(titleEl);
+          info.appendChild(detailEl);
+          if (r.reason) {
+            const reasonEl = document.createElement('div');
+            reasonEl.style.color = 'var(--muted)';
+            reasonEl.style.fontSize = '0.75rem';
+            reasonEl.textContent = 'Powód: ' + r.reason;
+            info.appendChild(reasonEl);
+          }
+
+          const btns = document.createElement('div');
+          btns.style.display = 'flex';
+          btns.style.gap = '6px';
+          btns.style.flexShrink = '0';
+
+          const sel = document.createElement('select');
+          sel.style.background = 'var(--panel2)';
+          sel.style.color = 'var(--text)';
+          sel.style.border = '1px solid var(--border2)';
+          sel.style.borderRadius = '6px';
+          sel.style.padding = '5px 8px';
+          sel.style.fontSize = '0.75rem';
+          [
+            ['pending', 'Oczekuje'],
+            ['approved', 'Zrealizowane'],
+            ['rejected', 'Odrzucone'],
+          ].forEach(([val, lbl]) => {
+            const opt = document.createElement('option');
+            opt.value = val;
+            opt.textContent = lbl;
+            if ((r.status || 'pending') === val) opt.selected = true;
+            sel.appendChild(opt);
+          });
+          sel.onchange = async () => {
+            try {
+              await updateDoc(doc(db, 'accountRequests', r.id), {
+                status: sel.value,
+                updatedAt: serverTimestamp(),
+              });
+            } catch (err) {
+              showFeedback(err.message || 'Błąd zmiany statusu.', true);
+            }
+          };
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn btn-danger btn-sm';
+          delBtn.textContent = 'Usuń';
+          delBtn.onclick = async () => {
+            try {
+              await deleteDoc(doc(db, 'accountRequests', r.id));
+              showFeedback('Usunięto prośbę.');
+            } catch (err) {
+              showFeedback(err.message || 'Błąd usuwania prośby.', true);
+            }
+          };
+
+          btns.appendChild(sel);
+          btns.appendChild(delBtn);
+          row.appendChild(info);
+          row.appendChild(btns);
+          adminAccountRequestsList.appendChild(row);
+        });
+      }
+
       function applyMaintUI(enabled) {
         currentMaintEnabled = Boolean(enabled);
         if (currentMaintEnabled) {
@@ -1245,6 +1443,14 @@
           adminUsersUnsub();
           adminUsersUnsub = null;
         }
+        if (adminBugsUnsub) {
+          adminBugsUnsub();
+          adminBugsUnsub = null;
+        }
+        if (adminReqsUnsub) {
+          adminReqsUnsub();
+          adminReqsUnsub = null;
+        }
         if (!user) {
           adminAuthBox.style.display = 'block';
           adminDashboard.style.display = 'none';
@@ -1281,6 +1487,30 @@
               renderAdminUsers(items);
             },
             (err) => showFeedback(err.message || 'Brak uprawnień do listy kont.', true)
+          );
+          adminBugsUnsub = onSnapshot(
+            query(collection(db, 'bugReports'), limit(50)),
+            (snap) => {
+              const items = snap.docs.map((ds) => ({ id: ds.id, ...ds.data() }));
+              items.sort(
+                (a, b) =>
+                  (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)
+              );
+              renderAdminBugReports(items);
+            },
+            (err) => showFeedback(err.message || 'Brak uprawnień do zgłoszeń.', true)
+          );
+          adminReqsUnsub = onSnapshot(
+            query(collection(db, 'accountRequests'), limit(50)),
+            (snap) => {
+              const items = snap.docs.map((ds) => ({ id: ds.id, ...ds.data() }));
+              items.sort(
+                (a, b) =>
+                  (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)
+              );
+              renderAdminAccountRequests(items);
+            },
+            (err) => showFeedback(err.message || 'Brak uprawnień do próśb.', true)
           );
         }
       });

@@ -379,9 +379,23 @@ export function computeActiveBuses(
         state.satisfaction,
         state.ridershipBoost
       );
+      const activeMassBoost = activeIncidents
+        .filter(
+          (i) =>
+            i.type === 'mass_event' &&
+            (i.demandBoostFactor ?? 0) > 0 &&
+            (distanceKm(pos.lat, pos.lon, i.lat, i.lon) * 1000 <= i.radiusMeters * 3 ||
+              line.lineType === 'special' ||
+              i.affectedLineIds.includes(line.id))
+        )
+        .reduce((acc, i) => acc + (i.demandBoostFactor ?? 0.35), 0);
+
       const archCurve = Math.sin(progress * Math.PI);
       const stopDemand = nextStop?.demand ?? 1.2;
-      const occupancyRatio = Math.min(0.98, Math.max(0.1, archCurve * 0.54 * demand * stopDemand));
+      const occupancyRatio = Math.min(
+        0.99,
+        Math.max(0.1, archCurve * 0.54 * demand * stopDemand * (1 + activeMassBoost))
+      );
       const passengers = Math.round(model.capacity * occupancyRatio);
 
       const avgRouteSpeed = (dirDistanceKm / Math.max(1, adjustedDuration)) * 60;
@@ -610,11 +624,213 @@ export function spawnStreetClosureIncident(
   };
 }
 
+export function spawnMassEventIncident(state: GameState): ActiveIncident | null {
+  if (state.stops.length < 3) return null;
+  const venues = [
+    {
+      title: 'Koncert w Spodku (Katowice)',
+      description: 'Tłumy fanów zmierzają pod Spodek. Duży skok popytu — warto uruchomić kursy specjalne lub dodatkowe brygady.',
+      streetName: 'al. Korfantego / Rondo Ziętka',
+      lat: 50.2661,
+      lon: 19.0254,
+      boost: 0.65,
+    },
+    {
+      title: 'Mecz na Stadionie Śląskim (Chorzów)',
+      description: 'Dziesiątki tysięcy kibiców dojeżdżają na Stadion Śląski. Zapewnij wzmocnienie komunikacji w kierunku Chorzowa.',
+      streetName: 'ul. Katowicka / Park Śląski',
+      lat: 50.2882,
+      lon: 18.9726,
+      boost: 0.8,
+    },
+    {
+      title: 'Festiwal w Parku Śląskim',
+      description: 'Duże wydarzenie plenerowe w Parku Śląskim zwiększa obciążenie pobliskich linii autobusowych.',
+      streetName: 'al. Różana / Park Śląski',
+      lat: 50.2815,
+      lon: 18.985,
+      boost: 0.55,
+    },
+    {
+      title: 'Gala w Arenie Gliwice',
+      description: 'Wieczorne wydarzenie masowe w Gliwicach generuje wzmożony ruch pasażerski.',
+      streetName: 'ul. Akademicka / Arena Gliwice',
+      lat: 50.2837,
+      lon: 18.6852,
+      boost: 0.6,
+    },
+  ];
+  const venue = venues[Math.floor(Math.random() * venues.length)];
+  const nearbyStopIds = state.stops
+    .filter((s) => distanceKm(s.lat, s.lon, venue.lat, venue.lon) <= 1.8)
+    .slice(0, 8)
+    .map((s) => s.id);
+  const affectedLineIds = state.lines
+    .filter((l) =>
+      l.directions.some((d) => d.stops.some((e) => nearbyStopIds.includes(e.stopId)))
+    )
+    .map((l) => l.id);
+
+  return {
+    id: `evt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    type: 'mass_event',
+    severity: 'medium',
+    title: venue.title,
+    description: venue.description,
+    streetName: venue.streetName,
+    lat: venue.lat,
+    lon: venue.lon,
+    radiusMeters: 620,
+    affectedLineIds,
+    affectedStopIds: nearbyStopIds,
+    delayPenaltyMin: 3,
+    speedMultiplier: 0.82,
+    startedAtDay: state.day,
+    startedAtMin: Math.floor(state.timeMinutes),
+    durationMinutes: 180,
+    resolved: false,
+    announced: false,
+    demandBoostFactor: venue.boost,
+    suggestedLinePrefix: 'S',
+  };
+}
+
+export function spawnReplacementBusIncident(state: GameState): ActiveIncident | null {
+  if (state.stops.length < 3) return null;
+  const corridors = [
+    {
+      title: 'Awaria sieci tramwajowej — Centrum Katowic',
+      description: 'Wstrzymany ruch tramwajów. Zalecane pilne uruchomienie autobusowej komunikacji zastępczej (linia Z).',
+      streetName: 'ul. 3 Maja / Rynek / Zawodzie',
+      lat: 50.2588,
+      lon: 19.0216,
+    },
+    {
+      title: 'Wykolejenie tramwaju — Bytom / Chorzów',
+      description: 'Przerwa w ruchu tramwajowym na głównej trasie. Uruchom komunikację zastępczą Z dla pasażerów.',
+      streetName: 'ul. Katowicka / pl. Sikorskiego',
+      lat: 50.347,
+      lon: 18.923,
+    },
+    {
+      title: 'Zerwana sieć trakcyjna — Sosnowiec',
+      description: 'Awarie zasilania w Sosnowcu. Podstaw autobusy zastępcze linii Z na wyłączonym odcinku.',
+      streetName: 'ul. 3 Maja / Dworzec PKP',
+      lat: 50.2797,
+      lon: 19.1277,
+    },
+  ];
+  const cor = corridors[Math.floor(Math.random() * corridors.length)];
+  const nearbyStopIds = state.stops
+    .filter((s) => distanceKm(s.lat, s.lon, cor.lat, cor.lon) <= 1.6)
+    .slice(0, 8)
+    .map((s) => s.id);
+  const affectedLineIds = state.lines
+    .filter((l) =>
+      l.directions.some((d) => d.stops.some((e) => nearbyStopIds.includes(e.stopId)))
+    )
+    .map((l) => l.id);
+
+  return {
+    id: `rep-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    type: 'replacement_bus',
+    severity: 'high',
+    title: cor.title,
+    description: cor.description,
+    streetName: cor.streetName,
+    lat: cor.lat,
+    lon: cor.lon,
+    radiusMeters: 480,
+    affectedLineIds,
+    affectedStopIds: nearbyStopIds,
+    delayPenaltyMin: 6,
+    speedMultiplier: 0.72,
+    startedAtDay: state.day,
+    startedAtMin: Math.floor(state.timeMinutes),
+    durationMinutes: 150,
+    resolved: false,
+    announced: false,
+    suggestedLinePrefix: 'Z',
+  };
+}
+
+export interface SipDepartureItem {
+  id: string;
+  lineNumber: string;
+  lineColor: string;
+  lineType: 'regular' | 'replacement' | 'special';
+  headsign: string;
+  scheduledMin: number;
+  etaMin: number;
+  delayMin: number;
+  clockStr: string;
+}
+
+/**
+ * Computes real-time upcoming departures for the SDIP / SIP electronic stop board.
+ */
+export function getStopDeparturesSip(
+  stopId: string,
+  state: GameState,
+  maxItems = 6
+): SipDepartureItem[] {
+  const now = state.timeMinutes;
+  const items: SipDepartureItem[] = [];
+  const activeIncidents = state.incidents.filter((i) => !i.resolved);
+
+  for (const line of state.lines) {
+    if (!line.active) continue;
+    const hasLineDelay = activeIncidents.some((i) => i.affectedLineIds.includes(line.id));
+    for (const dir of line.directions) {
+      const stopIdx = dir.stops.findIndex((s) => s.stopId === stopId);
+      if (stopIdx < 0) continue;
+
+      let offsetMin = 0;
+      for (let i = 1; i <= stopIdx; i++) {
+        offsetMin += dir.stops[i]?.segmentMinutes ?? 2;
+      }
+
+      for (const brig of line.brigades) {
+        for (const trip of brig.trips) {
+          if (trip.directionId !== dir.id) continue;
+          const scheduled = trip.departureMin + offsetMin;
+          const delay = hasLineDelay ? 3 : 0;
+          const effective = scheduled + delay;
+          const eta = effective - now;
+          if (eta >= -1 && eta <= 180) {
+            items.push({
+              id: `${line.id}-${brig.id}-${trip.id}`,
+              lineNumber: line.number,
+              lineColor: line.color,
+              lineType: line.lineType ?? 'regular',
+              headsign: dir.headsign,
+              scheduledMin: scheduled,
+              etaMin: Math.max(0, Math.round(eta)),
+              delayMin: delay,
+              clockStr: formatClock(effective),
+            });
+          }
+        }
+      }
+    }
+  }
+
+  items.sort((a, b) => a.etaMin - b.etaMin);
+  return items.slice(0, maxItems);
+}
+
 export function spawnRandomIncident(state: GameState): ActiveIncident | null {
   if (state.stops.length < 3) return null;
-  // 42% chance to spawn the interactive street-closure event requiring manual detours!
-  if (Math.random() < 0.42) {
+  const roll = Math.random();
+  // Mix street closures, mass events, and tram replacement bus emergencies!
+  if (roll < 0.34) {
     return spawnStreetClosureIncident(state);
+  }
+  if (roll < 0.48) {
+    return spawnMassEventIncident(state);
+  }
+  if (roll < 0.6) {
+    return spawnReplacementBusIncident(state);
   }
   const template = INCIDENT_TEMPLATES[Math.floor(Math.random() * INCIDENT_TEMPLATES.length)];
   const activeLines = state.lines.filter((l) => l.active && l.directions.length > 0);
@@ -692,6 +908,7 @@ export async function createInitialCityState(
       fleetNumber: 'ZTM-101',
       modelId: 'std-diesel-12',
       condition: 96,
+      cleanliness: 100,
       mileageKm: 18420,
       purchasedDay: 1,
       inMaintenanceUntilDay: null,
@@ -702,6 +919,7 @@ export async function createInitialCityState(
       fleetNumber: 'ZTM-102',
       modelId: 'hybrid-12',
       condition: 98,
+      cleanliness: 100,
       mileageKm: 9240,
       purchasedDay: 1,
       inMaintenanceUntilDay: null,
@@ -712,6 +930,7 @@ export async function createInitialCityState(
       fleetNumber: 'ZTM-103',
       modelId: 'electric-12',
       condition: 100,
+      cleanliness: 100,
       mileageKm: 4120,
       purchasedDay: 1,
       inMaintenanceUntilDay: null,
@@ -777,5 +996,7 @@ export async function createInitialCityState(
     todayTotalSamples: 0,
     totalPassengersServed: 0,
     ridershipBoost: 0,
+    ticketInspectorsCount: 0,
+    todayFareFines: 0,
   };
 }

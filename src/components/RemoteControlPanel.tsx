@@ -15,27 +15,37 @@ import {
   Ban,
   CheckCircle2,
   KeyRound,
+  Bug,
+  UserCog,
 } from 'lucide-react';
 import { auth, ADMIN_EMAIL } from '../firebase';
 import {
+  AccountChangeRequestRecord,
   BetaAccountRecord,
   BroadcastNotification,
+  BugReportRecord,
   DEFAULT_SYSTEM_STATUS,
   RemoteNotificationKind,
   SystemStatusDoc,
   createBetaAccount,
   createBroadcastNotification,
+  deleteAccountRequest,
   deleteBetaAccount,
   deleteBroadcastNotification,
+  deleteBugReport,
   resetBetaAccountPassword,
   saveSystemStatus,
   setBetaAccountEnabled,
   setNotificationActive,
   signInAdminWithGoogle,
   signOutAdmin,
+  subscribeAccountRequestsAdmin,
   subscribeAllNotificationsAdmin,
   subscribeBetaAccountsAdmin,
+  subscribeBugReportsAdmin,
   subscribeSystemStatus,
+  updateAccountRequestStatus,
+  updateBugReportStatus,
 } from '../services/remoteService';
 
 export const RemoteControlPanel: React.FC = () => {
@@ -67,6 +77,8 @@ export const RemoteControlPanel: React.FC = () => {
   const [newIsAdmin, setNewIsAdmin] = useState(false);
   const [editingPwUser, setEditingPwUser] = useState<string | null>(null);
   const [editingPwValue, setEditingPwValue] = useState('');
+  const [bugReports, setBugReports] = useState<BugReportRecord[]>([]);
+  const [accountRequests, setAccountRequests] = useState<AccountChangeRequestRecord[]>([]);
 
   const isAuthorizedAdmin =
     Boolean(fbUser?.emailVerified) &&
@@ -97,6 +109,8 @@ export const RemoteControlPanel: React.FC = () => {
     if (!isAuthorizedAdmin) {
       setNotifications([]);
       setBetaAccounts([]);
+      setBugReports([]);
+      setAccountRequests([]);
       return;
     }
     const unsubNotifs = subscribeAllNotificationsAdmin(
@@ -107,9 +121,19 @@ export const RemoteControlPanel: React.FC = () => {
       (items) => setBetaAccounts(items),
       (err) => setStatusMsg({ kind: 'err', text: err.message })
     );
+    const unsubBugs = subscribeBugReportsAdmin(
+      (items) => setBugReports(items),
+      (err) => setStatusMsg({ kind: 'err', text: err.message })
+    );
+    const unsubReqs = subscribeAccountRequestsAdmin(
+      (items) => setAccountRequests(items),
+      (err) => setStatusMsg({ kind: 'err', text: err.message })
+    );
     return () => {
       unsubNotifs();
       unsubUsers();
+      unsubBugs();
+      unsubReqs();
     };
   }, [isAuthorizedAdmin]);
 
@@ -646,6 +670,149 @@ export const RemoteControlPanel: React.FC = () => {
             ) : (
               <div className="text-xs text-slate-400">
                 Brak kont dodanych w chmurze. Nadal działają też 3 domyślne konta awaryjne z pliku lokalnego.
+              </div>
+            )}
+          </div>
+
+          {/* Bug Reports & Ideas */}
+          <div className="lg:col-span-2 p-4 rounded-xl bg-[#12161F] border border-[#273041] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                <Bug className="w-3.5 h-3.5 text-[#F5B700]" />
+                Zgłoszenia błędów i pomysłów ({bugReports.length})
+              </div>
+              <span className="text-[11px] font-mono text-slate-400">
+                Nowe: {bugReports.filter((b) => b.status === 'new').length}
+              </span>
+            </div>
+            {bugReports.length === 0 ? (
+              <div className="text-xs text-slate-400">Brak zgłoszeń od testerów.</div>
+            ) : (
+              <div className="divide-y divide-[#1E2533] max-h-72 overflow-y-auto">
+                {bugReports.map((b) => (
+                  <div key={b.id} className="py-2.5 flex flex-wrap items-start justify-between gap-3 text-xs">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                            b.category === 'bug'
+                              ? 'bg-red-950/70 text-red-300'
+                              : b.category === 'idea'
+                              ? 'bg-sky-950/70 text-sky-300'
+                              : 'bg-slate-800 text-slate-300'
+                          }`}
+                        >
+                          {b.category === 'bug' ? 'BŁĄD' : b.category === 'idea' ? 'POMYSŁ' : 'INNE'}
+                        </span>
+                        <span className="font-bold text-white">{b.title}</span>
+                        <span className="font-mono text-[10px] text-slate-500">v{b.appVersion}</span>
+                      </div>
+                      <div className="text-slate-300 whitespace-pre-line">{b.description}</div>
+                      <div className="text-[11px] text-slate-500">
+                        Od: {b.reporterDisplayName} ({b.reporterUsername})
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <select
+                        value={b.status}
+                        onChange={(e) =>
+                          void updateBugReportStatus(
+                            b.id,
+                            e.target.value as BugReportRecord['status']
+                          )
+                        }
+                        className="px-2 py-1 text-[11px] bg-[#0D1016] border border-[#273041] rounded text-white"
+                      >
+                        <option value="new">Nowe</option>
+                        <option value="reviewed">W trakcie</option>
+                        <option value="resolved">Rozwiązane</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => void deleteBugReport(b.id)}
+                        className="p-1.5 rounded-lg bg-red-950/50 border border-red-800/70 text-red-300 hover:bg-red-900/60"
+                        title="Usuń zgłoszenie"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Account Data Change Requests */}
+          <div className="lg:col-span-2 p-4 rounded-xl bg-[#12161F] border border-[#273041] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                <UserCog className="w-3.5 h-3.5 text-[#F5B700]" />
+                Prośby o zmianę danych konta ({accountRequests.length})
+              </div>
+              <span className="text-[11px] font-mono text-slate-400">
+                Oczekujące: {accountRequests.filter((r) => r.status === 'pending').length}
+              </span>
+            </div>
+            {accountRequests.length === 0 ? (
+              <div className="text-xs text-slate-400">Brak próśb o zmianę danych konta.</div>
+            ) : (
+              <div className="divide-y divide-[#1E2533] max-h-72 overflow-y-auto">
+                {accountRequests.map((r) => (
+                  <div key={r.id} className="py-2.5 flex flex-wrap items-start justify-between gap-3 text-xs">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="font-bold text-white">
+                        {r.currentDisplayName}{' '}
+                        <span className="font-mono text-slate-400">({r.currentUsername})</span>
+                      </div>
+                      <div className="text-slate-300 flex flex-wrap gap-x-3 gap-y-0.5">
+                        {r.requestedUsername && (
+                          <span>
+                            Nowy login:{' '}
+                            <strong className="font-mono text-[#F5B700]">{r.requestedUsername}</strong>
+                          </span>
+                        )}
+                        {r.requestedDisplayName && (
+                          <span>
+                            Nowa nazwa:{' '}
+                            <strong className="text-[#F5B700]">{r.requestedDisplayName}</strong>
+                          </span>
+                        )}
+                        {r.requestedPasswordChange && (
+                          <span className="text-amber-300 font-semibold">
+                            Prośba o reset hasła
+                          </span>
+                        )}
+                      </div>
+                      {r.reason && (
+                        <div className="text-[11px] text-slate-400">Powód: {r.reason}</div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <select
+                        value={r.status}
+                        onChange={(e) =>
+                          void updateAccountRequestStatus(
+                            r.id,
+                            e.target.value as AccountChangeRequestRecord['status']
+                          )
+                        }
+                        className="px-2 py-1 text-[11px] bg-[#0D1016] border border-[#273041] rounded text-white"
+                      >
+                        <option value="pending">Oczekuje</option>
+                        <option value="approved">Zrealizowane</option>
+                        <option value="rejected">Odrzucone</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => void deleteAccountRequest(r.id)}
+                        className="p-1.5 rounded-lg bg-red-950/50 border border-red-800/70 text-red-300 hover:bg-red-900/60"
+                        title="Usuń prośbę"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>

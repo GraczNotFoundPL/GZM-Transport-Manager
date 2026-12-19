@@ -64,6 +64,7 @@ export interface BusLine {
   number: string;
   name: string;
   color: string;
+  lineType?: 'regular' | 'replacement' | 'special';
   active: boolean;
   directions: RouteDirection[];
   brigades: Brigade[];
@@ -99,6 +100,7 @@ export interface OwnedBus {
   fleetNumber: string;
   modelId: string;
   condition: number;
+  cleanliness?: number; // 0-100 (wash in depot)
   mileageKm: number;
   purchasedDay: number;
   inMaintenanceUntilDay: number | null;
@@ -127,7 +129,9 @@ export type IncidentType =
   | 'roadworks'
   | 'parade'
   | 'signal_failure'
-  | 'breakdown';
+  | 'breakdown'
+  | 'mass_event'
+  | 'replacement_bus';
 
 export type StreetClosureReason = 'roadworks' | 'sudden' | 'event';
 
@@ -169,6 +173,9 @@ export interface ActiveIncident {
   blockedSegments?: [number, number][][];
   // lineId -> directionId -> DetourRoute
   detours?: Record<string, Record<string, DetourRoute>>;
+  // Mass events & tram replacement bus metadata
+  demandBoostFactor?: number;
+  suggestedLinePrefix?: string;
 }
 
 export type AnnouncementChannel = 'sip_board' | 'mobile_app' | 'bus_screen' | 'voice' | 'social';
@@ -252,6 +259,8 @@ export interface Transaction {
     | 'bus_sale'
     | 'bonus'
     | 'fine'
+    | 'fare_fine'
+    | 'wash'
     | 'loan';
   description: string;
   amount: number;
@@ -360,6 +369,8 @@ export interface GameState {
   todayTotalSamples: number;
   totalPassengersServed: number;
   ridershipBoost: number;
+  ticketInspectorsCount?: number;
+  todayFareFines?: number;
 }
 
 export type AppTab =

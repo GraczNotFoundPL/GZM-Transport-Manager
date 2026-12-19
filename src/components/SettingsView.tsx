@@ -11,38 +11,54 @@ import {
   BookOpen,
   LogOut,
   UserCheck,
+  Bug,
+  UserCog,
+  Download,
+  RefreshCw,
 } from 'lucide-react';
 import { BusStop, GameSettings, GameState } from '../types/transit';
 import { AuthSession } from '../data/authUsers';
+import { APP_VERSION, isRemoteVersionNewer } from '../constants/version';
+import { SystemStatusDoc } from '../services/remoteService';
 import {
   getBuiltinGzmStops,
   GZM_OFFICIAL_GTFS_PORTAL,
   parseGtfsStopsTxt,
 } from '../data/gzmGtfsStops';
+import { AccountChangeRequestModal, BugReportModal } from './FeedbackModals';
 
 interface SettingsViewProps {
   state: GameState;
   authSession: AuthSession;
+  systemStatus: SystemStatusDoc;
   onLogout: () => void;
   onUpdateSettings: (settings: GameSettings) => void;
   onImportGtfsStops: (stops: BusStop[], sourceLabel: string) => void;
   onRestartTutorial: () => void;
+  onOpenWhatsNew: () => void;
+  onNotify: (msg: string) => void;
   onResetSave: () => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   state,
   authSession,
+  systemStatus,
   onLogout,
   onUpdateSettings,
   onImportGtfsStops,
   onRestartTutorial,
+  onOpenWhatsNew,
+  onNotify,
   onResetSave,
 }) => {
   const s = state.settings;
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const [importErr, setImportErr] = useState<string | null>(null);
+  const [showBugModal, setShowBugModal] = useState(false);
+  const [showAccountReqModal, setShowAccountReqModal] = useState(false);
+  const hasNewerVersion = isRemoteVersionNewer(APP_VERSION, systemStatus.latestVersion);
 
   const patch = (partial: Partial<GameSettings>) => {
     onUpdateSettings({ ...s, ...partial });
@@ -347,6 +363,74 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
         </div>
+        {/* Version, Updates & Bug Reports */}
+        <div className="bg-[#0D1016] border border-[#1E2533] rounded-xl p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-sm font-bold text-white flex items-center gap-2">
+              <RefreshCw className="w-4 h-4 text-[#F5B700]" />
+              Wersja aplikacji i zgłaszanie błędów
+            </h2>
+            <span className="px-2.5 py-0.5 rounded bg-[#12161F] border border-[#273041] font-mono text-xs font-bold text-[#F5B700]">
+              v{APP_VERSION}
+            </span>
+          </div>
+
+          <div
+            className={`p-3.5 rounded-lg border text-xs flex flex-wrap items-center justify-between gap-3 ${
+              hasNewerVersion
+                ? 'bg-[#171208] border-[#F5B700]/60 text-[#fde68a]'
+                : 'bg-[#12161F] border-[#1E2533] text-slate-300'
+            }`}
+          >
+            <div>
+              {hasNewerVersion ? (
+                <span>
+                  Dostępna jest nowa wersja <strong>v{systemStatus.latestVersion}</strong> (masz v{APP_VERSION}).
+                </span>
+              ) : (
+                <span className="text-emerald-300 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  Używasz aktualnej wersji v{APP_VERSION}
+                  {systemStatus.latestVersion
+                    ? ` (online: v${systemStatus.latestVersion})`
+                    : ''}
+                  .
+                </span>
+              )}
+            </div>
+            {hasNewerVersion && systemStatus.downloadUrl && (
+              <a
+                href={systemStatus.downloadUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-1.5 rounded-lg bg-[#F5B700] hover:bg-[#fbbf24] text-[#050608] font-bold inline-flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Pobierz nową wersję
+              </a>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onOpenWhatsNew}
+              className="px-4 py-2 text-xs font-semibold bg-[#1B2230] border border-[#2E3A50] text-white rounded-lg hover:border-[#F5B700] inline-flex items-center gap-1.5"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#F5B700]" />
+              Co w nowej wersji?
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowBugModal(true)}
+              className="px-4 py-2 text-xs font-bold bg-[#F5B700] hover:bg-[#fbbf24] text-[#050608] rounded-lg inline-flex items-center gap-1.5"
+            >
+              <Bug className="w-3.5 h-3.5" />
+              Zgłoś błąd lub pomysł
+            </button>
+          </div>
+        </div>
+
         {/* Operator Account */}
         <div className="bg-[#0D1016] border border-[#1E2533] rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -363,16 +447,41 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onLogout}
-            className="px-4 py-2 text-xs font-semibold bg-[#1B2230] border border-[#2E3A50] text-white rounded-lg hover:border-[#F5B700] flex items-center gap-1.5"
-          >
-            <LogOut className="w-3.5 h-3.5 text-[#F5B700]" />
-            Wyloguj się
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowAccountReqModal(true)}
+              className="px-4 py-2 text-xs font-semibold bg-[#1B2230] border border-[#2E3A50] text-white rounded-lg hover:border-[#F5B700] flex items-center gap-1.5"
+            >
+              <UserCog className="w-3.5 h-3.5 text-[#F5B700]" />
+              Poproś o zmianę danych
+            </button>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="px-4 py-2 text-xs font-semibold bg-[#1B2230] border border-[#2E3A50] text-white rounded-lg hover:border-[#F5B700] flex items-center gap-1.5"
+            >
+              <LogOut className="w-3.5 h-3.5 text-[#F5B700]" />
+              Wyloguj się
+            </button>
+          </div>
         </div>
       </div>
+
+      {showBugModal && (
+        <BugReportModal
+          authSession={authSession}
+          onClose={() => setShowBugModal(false)}
+          onSuccess={(msg) => onNotify(msg)}
+        />
+      )}
+      {showAccountReqModal && (
+        <AccountChangeRequestModal
+          authSession={authSession}
+          onClose={() => setShowAccountReqModal(false)}
+          onSuccess={(msg) => onNotify(msg)}
+        />
+      )}
     </div>
   );
 };

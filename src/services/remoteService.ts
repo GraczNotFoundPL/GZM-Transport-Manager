@@ -517,6 +517,222 @@ export async function deleteBetaAccount(username: string) {
 }
 
 /**
+ * Bug reports & feature ideas submitted by betatesters (admin-readable only)
+ */
+export type BugReportCategory = 'bug' | 'idea' | 'other';
+export type BugReportStatus = 'new' | 'reviewed' | 'resolved';
+
+export interface BugReportRecord {
+  id: string;
+  reporterUsername: string;
+  reporterDisplayName: string;
+  category: BugReportCategory;
+  title: string;
+  description: string;
+  appVersion: string;
+  status: BugReportStatus;
+  createdAt: Date | null;
+  updatedAt: Date | null;
+}
+
+export async function submitBugReport(input: {
+  reporterUsername: string;
+  reporterDisplayName: string;
+  category: BugReportCategory;
+  title: string;
+  description: string;
+  appVersion: string;
+}) {
+  const id = `bug-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const path = `bugReports/${id}`;
+  try {
+    await setDoc(doc(db, 'bugReports', id), {
+      reporterUsername: (input.reporterUsername.trim() || 'anon').slice(0, 40),
+      reporterDisplayName: (input.reporterDisplayName.trim() || 'Betatester').slice(0, 80),
+      category: input.category,
+      title: input.title.trim().slice(0, 120),
+      description: input.description.trim().slice(0, 1500),
+      appVersion: (input.appVersion.trim() || '0.2.0').slice(0, 40),
+      status: 'new',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export function subscribeBugReportsAdmin(
+  onUpdate: (items: BugReportRecord[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const path = 'bugReports';
+  return onSnapshot(
+    query(collection(db, path), limit(50)),
+    (snap) => {
+      const items: BugReportRecord[] = snap.docs.map((docSnap) => {
+        const d = docSnap.data();
+        return {
+          id: docSnap.id,
+          reporterUsername: typeof d.reporterUsername === 'string' ? d.reporterUsername : '',
+          reporterDisplayName: typeof d.reporterDisplayName === 'string' ? d.reporterDisplayName : '',
+          category: d.category === 'idea' || d.category === 'other' ? d.category : 'bug',
+          title: typeof d.title === 'string' ? d.title : '',
+          description: typeof d.description === 'string' ? d.description : '',
+          appVersion: typeof d.appVersion === 'string' ? d.appVersion : '',
+          status:
+            d.status === 'reviewed' || d.status === 'resolved' ? d.status : 'new',
+          createdAt: toDate(d.createdAt),
+          updatedAt: toDate(d.updatedAt),
+        };
+      });
+      items.sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
+      onUpdate(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    }
+  );
+}
+
+export async function updateBugReportStatus(id: string, status: BugReportStatus) {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Najpierw zaloguj się kontem administratora Google.');
+  const path = `bugReports/${id}`;
+  try {
+    await updateDoc(doc(db, 'bugReports', id), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteBugReport(id: string) {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Najpierw zaloguj się kontem administratora Google.');
+  const path = `bugReports/${id}`;
+  try {
+    await deleteDoc(doc(db, 'bugReports', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+/**
+ * Account change requests (username / displayName / password reset — never stores plaintext passwords!)
+ */
+export type AccountRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface AccountChangeRequestRecord {
+  id: string;
+  currentUsername: string;
+  currentDisplayName: string;
+  requestedUsername: string;
+  requestedDisplayName: string;
+  requestedPasswordChange: boolean;
+  reason: string;
+  status: AccountRequestStatus;
+  createdAt: Date | null;
+  updatedAt: Date | null;
+}
+
+export async function submitAccountChangeRequest(input: {
+  currentUsername: string;
+  currentDisplayName: string;
+  requestedUsername?: string;
+  requestedDisplayName?: string;
+  requestedPasswordChange: boolean;
+  reason?: string;
+}) {
+  const id = `req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const path = `accountRequests/${id}`;
+  try {
+    await setDoc(doc(db, 'accountRequests', id), {
+      currentUsername: (input.currentUsername.trim() || 'anon').slice(0, 40),
+      currentDisplayName: (input.currentDisplayName.trim() || 'Betatester').slice(0, 80),
+      requestedUsername: (input.requestedUsername ?? '').trim().toLowerCase().slice(0, 32),
+      requestedDisplayName: (input.requestedDisplayName ?? '').trim().slice(0, 80),
+      requestedPasswordChange: Boolean(input.requestedPasswordChange),
+      reason: (input.reason ?? '').trim().slice(0, 500),
+      status: 'pending',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export function subscribeAccountRequestsAdmin(
+  onUpdate: (items: AccountChangeRequestRecord[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const path = 'accountRequests';
+  return onSnapshot(
+    query(collection(db, path), limit(50)),
+    (snap) => {
+      const items: AccountChangeRequestRecord[] = snap.docs.map((docSnap) => {
+        const d = docSnap.data();
+        return {
+          id: docSnap.id,
+          currentUsername: typeof d.currentUsername === 'string' ? d.currentUsername : '',
+          currentDisplayName: typeof d.currentDisplayName === 'string' ? d.currentDisplayName : '',
+          requestedUsername: typeof d.requestedUsername === 'string' ? d.requestedUsername : '',
+          requestedDisplayName:
+            typeof d.requestedDisplayName === 'string' ? d.requestedDisplayName : '',
+          requestedPasswordChange: Boolean(d.requestedPasswordChange),
+          reason: typeof d.reason === 'string' ? d.reason : '',
+          status:
+            d.status === 'approved' || d.status === 'rejected' ? d.status : 'pending',
+          createdAt: toDate(d.createdAt),
+          updatedAt: toDate(d.updatedAt),
+        };
+      });
+      items.sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
+      onUpdate(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    }
+  );
+}
+
+export async function updateAccountRequestStatus(id: string, status: AccountRequestStatus) {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Najpierw zaloguj się kontem administratora Google.');
+  const path = `accountRequests/${id}`;
+  try {
+    await updateDoc(doc(db, 'accountRequests', id), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteAccountRequest(id: string) {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Najpierw zaloguj się kontem administratora Google.');
+  const path = `accountRequests/${id}`;
+  try {
+    await deleteDoc(doc(db, 'accountRequests', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+/**
  * Cleanly closes the desktop .exe window via Tauri v2 command `exit_app`,
  * or attempts window.close() + fallback redirect on the web.
  */

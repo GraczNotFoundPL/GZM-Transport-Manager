@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Plus,
   Trash2,
@@ -40,6 +40,8 @@ interface LinesEditorViewProps {
   simStateRef: React.MutableRefObject<GameState | null>;
   simPaused: boolean;
   simSpeed: number;
+  initialSelectedLineId?: string | null;
+  onConsumeInitialLine?: () => void;
   onUpdateLines: (lines: BusLine[]) => void;
   onAddCustomStop: (data: CustomStopInput) => BusStop;
 }
@@ -52,10 +54,14 @@ export const LinesEditorView: React.FC<LinesEditorViewProps> = ({
   simStateRef,
   simPaused,
   simSpeed,
+  initialSelectedLineId,
+  onConsumeInitialLine,
   onUpdateLines,
   onAddCustomStop,
 }) => {
-  const [selectedLineId, setSelectedLineId] = useState<string>(state.lines[0]?.id ?? '');
+  const [selectedLineId, setSelectedLineId] = useState<string>(
+    initialSelectedLineId ?? state.lines[0]?.id ?? ''
+  );
   const [subTab, setSubTab] = useState<EditorSubTab>('directions');
   const [selectedDirId, setSelectedDirId] = useState<string>(
     state.lines[0]?.directions[0]?.id ?? ''
@@ -69,6 +75,19 @@ export const LinesEditorView: React.FC<LinesEditorViewProps> = ({
   const [newLineNum, setNewLineNum] = useState('');
   const [newLineName, setNewLineName] = useState('');
   const [newLineColor, setNewLineColor] = useState(LINE_COLORS[1]);
+  const [newLineType, setNewLineType] = useState<'regular' | 'replacement' | 'special'>('regular');
+
+  useEffect(() => {
+    if (!initialSelectedLineId) return;
+    const found = state.lines.find((l) => l.id === initialSelectedLineId);
+    if (found) {
+      setSelectedLineId(found.id);
+      setSelectedDirId(found.directions[0]?.id ?? '');
+      setSelectedBrigadeId(found.brigades[0]?.id ?? '');
+      setSubTab('directions');
+    }
+    onConsumeInitialLine?.();
+  }, [initialSelectedLineId]);
 
   const [newTripDirId, setNewTripDirId] = useState('');
   const [newTripHour, setNewTripHour] = useState('08');
@@ -114,8 +133,15 @@ export const LinesEditorView: React.FC<LinesEditorViewProps> = ({
     const newLine: BusLine = {
       id: `line-${Date.now()}`,
       number: num,
-      name: newLineName.trim() || `Linia ${num}`,
+      name:
+        newLineName.trim() ||
+        (newLineType === 'replacement'
+          ? `Komunikacja zastępcza ${num}`
+          : newLineType === 'special'
+          ? `Linia specjalna ${num}`
+          : `Linia ${num}`),
       color: newLineColor,
+      lineType: newLineType,
       active: true,
       directions: [
         {
@@ -147,6 +173,7 @@ export const LinesEditorView: React.FC<LinesEditorViewProps> = ({
     setShowNewLine(false);
     setNewLineNum('');
     setNewLineName('');
+    setNewLineType('regular');
     setSubTab('directions');
   };
 
@@ -476,6 +503,37 @@ export const LinesEditorView: React.FC<LinesEditorViewProps> = ({
                 className="flex-1 min-w-0 px-2.5 py-1.5 text-xs border border-[#2E3A50] rounded-md bg-[#0A0C10] text-white focus:outline-none focus:border-[#F5B700]"
               />
             </div>
+            <div className="grid grid-cols-3 gap-1">
+              {(
+                [
+                  { id: 'regular', label: 'Zwykła' },
+                  { id: 'replacement', label: 'Zastępcza Z' },
+                  { id: 'special', label: 'Specjalna S' },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    setNewLineType(t.id);
+                    if (t.id === 'replacement') {
+                      setNewLineColor('#EF4444');
+                      if (!newLineNum.trim()) setNewLineNum('Z1');
+                    } else if (t.id === 'special') {
+                      setNewLineColor('#38BDF8');
+                      if (!newLineNum.trim()) setNewLineNum('S1');
+                    }
+                  }}
+                  className={`py-1 text-[10px] font-bold rounded border transition-colors ${
+                    newLineType === t.id
+                      ? 'bg-[#F5B700] text-[#050608] border-[#F5B700]'
+                      : 'bg-[#0A0C10] text-slate-300 border-[#273041] hover:text-white'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
             <div className="flex items-center gap-1.5">
               {LINE_COLORS.map((c) => (
                 <button
@@ -530,7 +588,19 @@ export const LinesEditorView: React.FC<LinesEditorViewProps> = ({
                     {line.number}
                   </span>
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-white truncate">{line.name}</div>
+                    <div className="text-xs font-semibold text-white truncate flex items-center gap-1.5">
+                      <span className="truncate">{line.name}</span>
+                      {line.lineType === 'replacement' && (
+                        <span className="px-1 rounded bg-red-600/25 border border-red-600/50 text-red-300 text-[9px] font-bold shrink-0">
+                          Z
+                        </span>
+                      )}
+                      {line.lineType === 'special' && (
+                        <span className="px-1 rounded bg-sky-500/20 border border-sky-500/40 text-sky-300 text-[9px] font-bold shrink-0">
+                          S
+                        </span>
+                      )}
+                    </div>
                     <div className="text-[11px] text-slate-400 font-mono tabular-nums">
                       {line.directions.length} kier. · {line.brigades.length} bryg.
                     </div>
