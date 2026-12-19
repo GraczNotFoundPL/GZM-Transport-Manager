@@ -18,10 +18,14 @@
       :root {
         --bg: #050608;
         --panel: #0d1016;
+        --panel2: #12161f;
         --border: #1e2533;
+        --border2: #273041;
         --text: #f1f5f9;
         --muted: #94a3b8;
         --yellow: #f5b700;
+        --red: #ef4444;
+        --green: #10b981;
       }
       * {
         box-sizing: border-box;
@@ -41,48 +45,82 @@
       header {
         border-bottom: 1px solid var(--border);
         background: #0a0c10;
+        position: sticky;
+        top: 0;
+        z-index: 40;
       }
       .nav {
         display: flex;
         align-items: center;
         justify-content: space-between;
         height: 68px;
+        gap: 12px;
+      }
+      .nav-right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
       }
       .brand {
-        font-size: 1.2rem;
+        font-size: 1.15rem;
         font-weight: 800;
         letter-spacing: -0.02em;
+        white-space: nowrap;
       }
       .brand span {
         color: var(--yellow);
       }
       .badge {
         font-family: 'JetBrains Mono', monospace;
-        font-size: 0.72rem;
+        font-size: 0.7rem;
         font-weight: 700;
         color: var(--yellow);
         border: 1px solid rgba(245, 183, 0, 0.4);
         background: rgba(245, 183, 0, 0.1);
         padding: 4px 10px;
         border-radius: 6px;
+        white-space: nowrap;
+      }
+      .status-pill {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.72rem;
+        font-weight: 700;
+        padding: 5px 10px;
+        border-radius: 6px;
+        border: 1px solid var(--border2);
+        background: var(--panel2);
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .status-pill.ok {
+        color: #6ee7b7;
+        border-color: rgba(16, 185, 129, 0.4);
+        background: rgba(16, 185, 129, 0.1);
+      }
+      .status-pill.maint {
+        color: #fca5a5;
+        border-color: rgba(239, 68, 68, 0.5);
+        background: rgba(239, 68, 68, 0.14);
       }
       .hero {
-        padding: 72px 0 56px;
+        padding: 64px 0 48px;
         display: grid;
         grid-template-columns: 1.15fr 0.85fr;
         gap: 40px;
         align-items: center;
       }
       h1 {
-        font-size: clamp(2rem, 4vw, 3.25rem);
+        font-size: clamp(2rem, 4vw, 3.2rem);
         line-height: 1.1;
         margin: 16px 0 18px;
         letter-spacing: -0.03em;
       }
       .lead {
         color: var(--muted);
-        font-size: 1.05rem;
-        margin: 0 0 28px;
+        font-size: 1.02rem;
+        margin: 0 0 26px;
       }
       .actions {
         display: flex;
@@ -92,25 +130,48 @@
       .btn {
         display: inline-flex;
         align-items: center;
+        justify-content: center;
         gap: 8px;
         text-decoration: none;
+        font-family: inherit;
         font-weight: 700;
-        font-size: 0.9rem;
-        padding: 12px 22px;
+        font-size: 0.88rem;
+        padding: 11px 20px;
         border-radius: 10px;
-        transition: opacity 0.15s;
+        cursor: pointer;
+        border: none;
+        transition: opacity 0.15s, border-color 0.15s;
       }
       .btn:hover {
-        opacity: 0.9;
+        opacity: 0.92;
+      }
+      .btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .btn-sm {
+        padding: 7px 13px;
+        font-size: 0.78rem;
+        border-radius: 8px;
       }
       .btn-primary {
         background: var(--yellow);
         color: #050608;
       }
       .btn-secondary {
-        background: #12161f;
+        background: var(--panel2);
         color: var(--text);
         border: 1px solid #2e3a50;
+      }
+      .btn-danger {
+        background: #991b1b;
+        color: #fee2e2;
+        border: 1px solid #dc2626;
+      }
+      .btn-ok {
+        background: #065f46;
+        color: #d1fae5;
+        border: 1px solid #10b981;
       }
       .diagram-card {
         background: #07090d;
@@ -118,11 +179,32 @@
         border-radius: 16px;
         padding: 16px;
       }
+      .maint-banner {
+        display: none;
+        margin-top: 24px;
+        padding: 18px 22px;
+        border-radius: 14px;
+        background: rgba(127, 29, 29, 0.25);
+        border: 1px solid rgba(239, 68, 68, 0.5);
+      }
+      .maint-banner.visible {
+        display: block;
+      }
+      .maint-banner h2 {
+        margin: 0 0 6px;
+        font-size: 1.05rem;
+        color: #fecaca;
+      }
+      .maint-banner p {
+        margin: 0;
+        font-size: 0.9rem;
+        color: #f1f5f9;
+      }
       .grid {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
         gap: 18px;
-        padding: 12px 0 64px;
+        padding: 12px 0 48px;
       }
       .card {
         background: var(--panel);
@@ -146,6 +228,166 @@
         color: var(--yellow);
         margin-bottom: 10px;
       }
+      .notif-list {
+        display: grid;
+        gap: 12px;
+        margin-top: 14px;
+      }
+      .notif-item {
+        background: var(--panel2);
+        border: 1px solid var(--border2);
+        border-radius: 12px;
+        padding: 16px;
+      }
+      .notif-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 6px;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.7rem;
+      }
+      .notif-kind {
+        padding: 2px 8px;
+        border-radius: 5px;
+        border: 1px solid rgba(245, 183, 0, 0.4);
+        color: var(--yellow);
+        background: rgba(245, 183, 0, 0.1);
+        font-weight: 700;
+      }
+      .notif-kind.info {
+        color: #7dd3fc;
+        border-color: rgba(56, 189, 248, 0.4);
+        background: rgba(56, 189, 248, 0.1);
+      }
+      .notif-kind.warning {
+        color: #fcd34d;
+        border-color: rgba(245, 158, 11, 0.4);
+        background: rgba(245, 158, 11, 0.1);
+      }
+      .notif-kind.urgent {
+        color: #fca5a5;
+        border-color: rgba(239, 68, 68, 0.5);
+        background: rgba(239, 68, 68, 0.12);
+      }
+      .notif-title {
+        font-weight: 700;
+        font-size: 0.96rem;
+        margin-bottom: 4px;
+      }
+      .notif-msg {
+        color: #cbd5e1;
+        font-size: 0.86rem;
+        white-space: pre-line;
+      }
+      .notif-link {
+        display: inline-block;
+        margin-top: 8px;
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: var(--yellow);
+        text-decoration: none;
+      }
+      .notif-link:hover {
+        text-decoration: underline;
+      }
+      /* Admin Modal */
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.78);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        z-index: 100;
+      }
+      .modal-backdrop.open {
+        display: flex;
+      }
+      .modal {
+        width: 100%;
+        max-width: 820px;
+        max-height: 92vh;
+        overflow-y: auto;
+        background: var(--panel);
+        border: 1px solid var(--border2);
+        border-radius: 16px;
+        padding: 24px;
+      }
+      .modal-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 18px;
+        padding-bottom: 14px;
+        border-bottom: 1px solid var(--border);
+      }
+      .modal-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-bottom: 12px;
+      }
+      .field label {
+        font-size: 0.76rem;
+        font-weight: 600;
+        color: var(--muted);
+      }
+      .field input,
+      .field textarea,
+      .field select {
+        width: 100%;
+        background: var(--panel2);
+        border: 1px solid var(--border2);
+        color: var(--text);
+        border-radius: 8px;
+        padding: 9px 11px;
+        font-family: inherit;
+        font-size: 0.85rem;
+      }
+      .field input:focus,
+      .field textarea:focus,
+      .field select:focus {
+        outline: none;
+        border-color: var(--yellow);
+      }
+      .feedback {
+        padding: 10px 14px;
+        border-radius: 9px;
+        font-size: 0.82rem;
+        margin-bottom: 14px;
+        display: none;
+      }
+      .feedback.ok {
+        display: block;
+        background: rgba(6, 95, 70, 0.35);
+        border: 1px solid rgba(16, 185, 129, 0.5);
+        color: #a7f3d0;
+      }
+      .feedback.err {
+        display: block;
+        background: rgba(127, 29, 29, 0.35);
+        border: 1px solid rgba(239, 68, 68, 0.5);
+        color: #fecaca;
+      }
+      .admin-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 0;
+        border-top: 1px solid var(--border);
+        font-size: 0.82rem;
+      }
       footer {
         border-top: 1px solid var(--border);
         padding: 24px 0;
@@ -157,12 +399,13 @@
         gap: 10px;
       }
       @media (max-width: 820px) {
-        .hero {
+        .hero,
+        .grid,
+        .modal-grid {
           grid-template-columns: 1fr;
-          padding-top: 40px;
         }
-        .grid {
-          grid-template-columns: 1fr;
+        .hero {
+          padding-top: 36px;
         }
       }
     </style>
@@ -171,21 +414,32 @@
     <header>
       <div class="wrap nav">
         <div class="brand">Transport GZM <span>Manager</span></div>
-        <div class="badge">ZAMKNIĘTE BETATESTY</div>
+        <div class="nav-right">
+          <span id="liveStatusPill" class="status-pill">Łączenie ze statusem...</span>
+          <button id="openAdminBtn" class="btn btn-secondary btn-sm" type="button">
+            Panel administratora
+          </button>
+        </div>
       </div>
     </header>
 
     <main class="wrap">
+      <div id="maintBanner" class="maint-banner">
+        <h2 id="maintBannerTitle">Przerwa techniczna</h2>
+        <p id="maintBannerMsg"></p>
+        <p id="maintBannerEta" style="margin-top:6px; font-family:'JetBrains Mono',monospace; font-size:0.78rem; color:#fde68a;"></p>
+      </div>
+
       <section class="hero">
         <div>
-          <span class="badge">WINDOWS .EXE &amp; WEB</span>
+          <span class="badge" id="versionBadge">WINDOWS .EXE &amp; ZAMKNIĘTE BETATESTY</span>
           <h1>Zarządzaj siecią autobusową Metropolii GZM</h1>
           <p class="lead">
             Klasyczna mapa OpenStreetMap, prawdziwe przystanki z paczki GTFS, własne linie i kierunki, brygady, ręczne objazdy przy zamknięciach ulic oraz kreator grafik komunikatów w stylu Transport GZM.
           </p>
           <div class="actions">
-            <a class="btn btn-primary" href="#funkcje">Poznaj możliwości</a>
-            <a class="btn btn-secondary" href="#pobieranie">Jak pobrać wersję .exe</a>
+            <a id="heroDownloadBtn" class="btn btn-primary" href="#pobieranie">Jak pobrać wersję .exe</a>
+            <a class="btn btn-secondary" href="#ogloszenia">Komunikaty projektu</a>
           </div>
         </div>
 
@@ -209,6 +463,14 @@
             <text x="305" y="124" fill="#94A3B8" font-size="10" text-anchor="middle" font-family="JetBrains Mono, monospace">Sosnowiec</text>
             <text x="218" y="270" fill="#94A3B8" font-size="10" font-family="JetBrains Mono, monospace">Tychy</text>
           </svg>
+        </div>
+      </section>
+
+      <section id="ogloszenia" class="card" style="margin-bottom: 32px;">
+        <div class="card-num">AKTUALIZACJE I KOMUNIKATY</div>
+        <h3 style="font-size: 1.2rem; margin-bottom: 4px;">Ogłoszenia dla betatesterów</h3>
+        <div id="publicNotifsContainer" class="notif-list">
+          <p style="font-size:0.86rem; color:var(--muted);">Brak aktywnych komunikatów.</p>
         </div>
       </section>
 
@@ -241,18 +503,18 @@
         <div class="card">
           <div class="card-num">06 / WINDOWS (.EXE)</div>
           <h3>Projekt Rust / Tauri v2</h3>
-          <p>Lekka wersja desktopowa budowana automatycznie dla systemu Windows przez GitHub Actions (plik wykonywalny .exe i instalator).</p>
+          <p>Lekka wersja desktopowa dostępna jako plik wykonywalny .exe publikowany w zakładce GitHub Releases.</p>
         </div>
       </section>
 
       <section id="pobieranie" class="card" style="margin-bottom: 56px;">
         <div class="card-num">POBIERANIE DLA BETATESTERÓW</div>
-        <h3 style="font-size: 1.25rem; margin-bottom: 10px;">Jak zbudować i pobrać wersję na Windows (.exe)?</h3>
-        <p style="margin-bottom: 12px;">
-          W repozytorium na GitHubie wejdź w zakładkę <strong>Actions</strong>, uruchom workflow <strong>Zbuduj Transport GZM Manager (.exe)</strong>, a po zakończeniu pobierz gotową paczkę z sekcji <strong>Artifacts</strong>.
+        <h3 style="font-size: 1.25rem; margin-bottom: 10px;">Jak pobrać wersję na Windows (.exe)?</h3>
+        <p style="margin-bottom: 10px;">
+          Najnowszą wersję pliku <strong>.exe</strong> możesz pobrać z zakładki <strong>Releases</strong> w repozytorium projektu na GitHubie (lub za pomocą przycisku powyżej, gdy administrator ustawi link bezpośredni).
         </p>
         <p>
-          Dostęp do aktualnej wersji gry wymaga konta betatestera przekazanego przez autora projektu.
+          Dostęp do rozgrywki wymaga konta betatestera przekazanego przez autora projektu.
         </p>
       </section>
     </main>
@@ -261,5 +523,559 @@
       <span>Transport GZM Manager — projekt hobbystyczny / zamknięte betatesty</span>
       <span>Mapa: © OpenStreetMap contributors</span>
     </footer>
+
+    <!-- Admin Control Modal -->
+    <div id="adminModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="adminModalTitle">
+      <div class="modal">
+        <div class="modal-head">
+          <div>
+            <div class="card-num" style="margin-bottom:2px;">ZDALNE ZARZĄDZANIE GRĄ</div>
+            <h2 id="adminModalTitle" style="margin:0; font-size:1.15rem;">Panel administratora</h2>
+          </div>
+          <button id="closeAdminBtn" class="btn btn-secondary btn-sm" type="button">Zamknij</button>
+        </div>
+
+        <div id="adminFeedback" class="feedback"></div>
+
+        <!-- Logged out view -->
+        <div id="adminAuthBox">
+          <p style="color:var(--muted); font-size:0.88rem; margin:0 0 16px;">
+            Zaloguj się autoryzowanym kontem administratora Google, aby wysyłać powiadomienia do graczy (web i .exe) oraz włączać lub wyłączać przerwę techniczną.
+          </p>
+          <button id="googleLoginBtn" class="btn btn-primary" type="button">
+            Zaloguj się przez Google
+          </button>
+        </div>
+
+        <!-- Logged in view -->
+        <div id="adminDashboard" style="display:none;">
+          <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:16px; padding:10px 14px; background:var(--panel2); border:1px solid var(--border2); border-radius:10px;">
+            <span style="font-family:'JetBrains Mono',monospace; font-size:0.78rem; color:#cbd5e1;">
+              Zalogowano: <strong id="adminEmailText" style="color:var(--yellow);"></strong>
+            </span>
+            <button id="googleLogoutBtn" class="btn btn-secondary btn-sm" type="button">Wyloguj</button>
+          </div>
+
+          <div id="adminUnauthorized" style="display:none; padding:14px; border-radius:10px; background:rgba(127,29,29,0.28); border:1px solid rgba(239,68,68,0.5); color:#fecaca; font-size:0.85rem;">
+            To konto Google nie ma uprawnień administratora Transport GZM Manager.
+          </div>
+
+          <div id="adminControls" style="display:none;">
+            <div class="modal-grid">
+              <!-- Maintenance Mode -->
+              <div class="card" style="padding:18px;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px;">
+                  <h3 style="margin:0; font-size:0.95rem;">Przerwa techniczna</h3>
+                  <button id="toggleMaintBtn" class="btn btn-danger btn-sm" type="button">WŁĄCZ PRZERWĘ</button>
+                </div>
+                <div class="field">
+                  <label for="maintTitleInput">Nagłówek ekranu blokady</label>
+                  <input id="maintTitleInput" type="text" maxlength="120" value="Przerwa techniczna" />
+                </div>
+                <div class="field">
+                  <label for="maintMsgInput">Informacja dla graczy</label>
+                  <textarea id="maintMsgInput" rows="3" maxlength="1000">Trwają prace konserwacyjne. Zapraszamy ponownie wkrótce.</textarea>
+                </div>
+                <div class="field">
+                  <label for="maintEtaInput">Przewidywany powrót (opcjonalnie)</label>
+                  <input id="maintEtaInput" type="text" maxlength="100" placeholder="np. ok. 19:00" />
+                </div>
+                <div class="field">
+                  <label for="latestVerInput">Najnowsza wersja .exe (opcjonalnie)</label>
+                  <input id="latestVerInput" type="text" maxlength="40" placeholder="np. 0.2.0" />
+                </div>
+                <div class="field">
+                  <label for="downloadUrlInput">Link HTTPS do GitHub Releases (opcjonalnie)</label>
+                  <input id="downloadUrlInput" type="url" maxlength="500" placeholder="https://github.com/.../releases/latest" />
+                </div>
+                <button id="saveStatusBtn" class="btn btn-secondary" style="width:100%;" type="button">
+                  Zapisz status i link .exe
+                </button>
+              </div>
+
+              <!-- Send Notification -->
+              <form id="notifForm" class="card" style="padding:18px;">
+                <h3 style="margin:0 0 12px; font-size:0.95rem;">Wyślij powiadomienie</h3>
+                <div class="field">
+                  <label for="notifKindInput">Typ komunikatu</label>
+                  <select id="notifKindInput">
+                    <option value="update">Aktualizacja</option>
+                    <option value="info">Informacja</option>
+                    <option value="warning">Ważne</option>
+                    <option value="urgent">Pilne</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="notifVerInput">Wersja (opcjonalnie)</label>
+                  <input id="notifVerInput" type="text" maxlength="40" placeholder="np. 0.2.1" />
+                </div>
+                <div class="field">
+                  <label for="notifTitleInput">Tytuł</label>
+                  <input id="notifTitleInput" type="text" maxlength="120" required placeholder="np. Nowa wersja 0.2.1 dostępna!" />
+                </div>
+                <div class="field">
+                  <label for="notifMsgInput">Treść powiadomienia</label>
+                  <textarea id="notifMsgInput" rows="3" maxlength="1000" required placeholder="Opisz zmiany lub ważną informację..."></textarea>
+                </div>
+                <div class="field">
+                  <label for="notifUrlInput">Link HTTPS do pobrania (opcjonalnie)</label>
+                  <input id="notifUrlInput" type="url" maxlength="500" placeholder="https://github.com/.../releases/..." />
+                </div>
+                <button id="sendNotifBtn" class="btn btn-primary" style="width:100%;" type="submit">
+                  Wyślij do wszystkich graczy
+                </button>
+              </form>
+            </div>
+
+            <div class="card" style="margin-top:16px; padding:18px;">
+              <h3 style="margin:0 0 8px; font-size:0.95rem;">Lista opublikowanych powiadomień</h3>
+              <div id="adminNotifsList"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module">
+      import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js';
+      import {
+        getAuth,
+        GoogleAuthProvider,
+        onAuthStateChanged,
+        signInWithPopup,
+        signOut,
+      } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js';
+      import {
+        collection,
+        deleteDoc,
+        doc,
+        getFirestore,
+        limit,
+        onSnapshot,
+        query,
+        serverTimestamp,
+        setDoc,
+        updateDoc,
+        where,
+      } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js';
+
+      const firebaseConfig = {
+        projectId: 'celtic-scheme-rk4jk',
+        appId: '1:70070459165:web:3e73f04e45945dd22adff4',
+        apiKey: 'AIzaSyBoEcsa0eozGxXBCxbloLvhk3tzg7gofNo',
+        authDomain: 'celtic-scheme-rk4jk.firebaseapp.com',
+        firestoreDatabaseId: 'ai-studio-transittycoonope-31d3d079-081d-4f59-98e8-314c2efe55aa',
+        storageBucket: 'celtic-scheme-rk4jk.firebasestorage.app',
+        messagingSenderId: '70070459165',
+      };
+      const ADMIN_EMAIL = 'milosz.gaik0@gmail.com';
+
+      const app = initializeApp(firebaseConfig);
+      const auth = getAuth(app);
+      const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+      const provider = new GoogleAuthProvider();
+
+      const liveStatusPill = document.getElementById('liveStatusPill');
+      const maintBanner = document.getElementById('maintBanner');
+      const maintBannerTitle = document.getElementById('maintBannerTitle');
+      const maintBannerMsg = document.getElementById('maintBannerMsg');
+      const maintBannerEta = document.getElementById('maintBannerEta');
+      const versionBadge = document.getElementById('versionBadge');
+      const heroDownloadBtn = document.getElementById('heroDownloadBtn');
+      const publicNotifsContainer = document.getElementById('publicNotifsContainer');
+
+      const adminModal = document.getElementById('adminModal');
+      const openAdminBtn = document.getElementById('openAdminBtn');
+      const closeAdminBtn = document.getElementById('closeAdminBtn');
+      const googleLoginBtn = document.getElementById('googleLoginBtn');
+      const googleLogoutBtn = document.getElementById('googleLogoutBtn');
+      const adminAuthBox = document.getElementById('adminAuthBox');
+      const adminDashboard = document.getElementById('adminDashboard');
+      const adminEmailText = document.getElementById('adminEmailText');
+      const adminUnauthorized = document.getElementById('adminUnauthorized');
+      const adminControls = document.getElementById('adminControls');
+      const adminFeedback = document.getElementById('adminFeedback');
+      const toggleMaintBtn = document.getElementById('toggleMaintBtn');
+      const saveStatusBtn = document.getElementById('saveStatusBtn');
+      const maintTitleInput = document.getElementById('maintTitleInput');
+      const maintMsgInput = document.getElementById('maintMsgInput');
+      const maintEtaInput = document.getElementById('maintEtaInput');
+      const latestVerInput = document.getElementById('latestVerInput');
+      const downloadUrlInput = document.getElementById('downloadUrlInput');
+      const notifForm = document.getElementById('notifForm');
+      const notifKindInput = document.getElementById('notifKindInput');
+      const notifVerInput = document.getElementById('notifVerInput');
+      const notifTitleInput = document.getElementById('notifTitleInput');
+      const notifMsgInput = document.getElementById('notifMsgInput');
+      const notifUrlInput = document.getElementById('notifUrlInput');
+      const adminNotifsList = document.getElementById('adminNotifsList');
+
+      let currentMaintEnabled = false;
+      let adminNotifsUnsub = null;
+
+      function safeHttpsUrl(val) {
+        if (typeof val !== 'string') return '';
+        const t = val.trim().slice(0, 500);
+        return /^https:\/\/.+/.test(t) ? t : '';
+      }
+
+      function showFeedback(text, isErr = false) {
+        adminFeedback.textContent = text;
+        adminFeedback.className = 'feedback ' + (isErr ? 'err' : 'ok');
+      }
+
+      function clearFeedback() {
+        adminFeedback.className = 'feedback';
+        adminFeedback.textContent = '';
+      }
+
+      function kindLabel(kind) {
+        if (kind === 'update') return 'AKTUALIZACJA';
+        if (kind === 'warning') return 'WAŻNE';
+        if (kind === 'urgent') return 'PILNE';
+        return 'INFORMACJA';
+      }
+
+      function formatTs(ts) {
+        if (!ts || typeof ts.toDate !== 'function') return '';
+        return ts.toDate().toLocaleString('pl-PL', {
+          day: '2-digit',
+          month: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+      }
+
+      function renderPublicNotifs(items) {
+        publicNotifsContainer.innerHTML = '';
+        if (!items.length) {
+          const p = document.createElement('p');
+          p.style.fontSize = '0.86rem';
+          p.style.color = 'var(--muted)';
+          p.textContent = 'Brak aktywnych komunikatów.';
+          publicNotifsContainer.appendChild(p);
+          return;
+        }
+        items.forEach((n) => {
+          const card = document.createElement('div');
+          card.className = 'notif-item';
+
+          const meta = document.createElement('div');
+          meta.className = 'notif-meta';
+
+          const badge = document.createElement('span');
+          badge.className = 'notif-kind ' + (n.kind || 'info');
+          badge.textContent = kindLabel(n.kind) + (n.version ? ' · v' + n.version : '');
+          meta.appendChild(badge);
+
+          const dateSpan = document.createElement('span');
+          dateSpan.style.color = '#64748b';
+          dateSpan.textContent = formatTs(n.createdAt);
+          meta.appendChild(dateSpan);
+
+          const title = document.createElement('div');
+          title.className = 'notif-title';
+          title.textContent = n.title || '';
+
+          const msg = document.createElement('div');
+          msg.className = 'notif-msg';
+          msg.textContent = n.message || '';
+
+          card.appendChild(meta);
+          card.appendChild(title);
+          card.appendChild(msg);
+
+          const url = safeHttpsUrl(n.downloadUrl);
+          if (url) {
+            const a = document.createElement('a');
+            a.className = 'notif-link';
+            a.href = url;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.textContent = 'Pobierz aktualizację →';
+            card.appendChild(a);
+          }
+
+          publicNotifsContainer.appendChild(card);
+        });
+      }
+
+      function renderAdminNotifs(items) {
+        adminNotifsList.innerHTML = '';
+        if (!items.length) {
+          const p = document.createElement('p');
+          p.style.fontSize = '0.82rem';
+          p.style.color = 'var(--muted)';
+          p.textContent = 'Nie wysłano jeszcze żadnych powiadomień.';
+          adminNotifsList.appendChild(p);
+          return;
+        }
+        items.forEach((n) => {
+          const row = document.createElement('div');
+          row.className = 'admin-row';
+
+          const info = document.createElement('div');
+          const t = document.createElement('div');
+          t.style.fontWeight = '700';
+          t.textContent = (n.active ? '' : '[UKRYTE] ') + (n.title || '');
+          const m = document.createElement('div');
+          m.style.color = 'var(--muted)';
+          m.style.fontSize = '0.78rem';
+          m.textContent = n.message || '';
+          info.appendChild(t);
+          info.appendChild(m);
+
+          const btns = document.createElement('div');
+          btns.style.display = 'flex';
+          btns.style.gap = '6px';
+          btns.style.flexShrink = '0';
+
+          const visBtn = document.createElement('button');
+          visBtn.type = 'button';
+          visBtn.className = 'btn btn-secondary btn-sm';
+          visBtn.textContent = n.active ? 'Ukryj' : 'Pokaż';
+          visBtn.onclick = async () => {
+            try {
+              await updateDoc(doc(db, 'notifications', n.id), {
+                active: !n.active,
+                updatedAt: serverTimestamp(),
+              });
+            } catch (err) {
+              showFeedback(err.message || 'Błąd aktualizacji.', true);
+            }
+          };
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn btn-danger btn-sm';
+          delBtn.textContent = 'Usuń';
+          delBtn.onclick = async () => {
+            try {
+              await deleteDoc(doc(db, 'notifications', n.id));
+              showFeedback('Usunięto powiadomienie.');
+            } catch (err) {
+              showFeedback(err.message || 'Błąd usuwania.', true);
+            }
+          };
+
+          btns.appendChild(visBtn);
+          btns.appendChild(delBtn);
+          row.appendChild(info);
+          row.appendChild(btns);
+          adminNotifsList.appendChild(row);
+        });
+      }
+
+      function applyMaintUI(enabled) {
+        currentMaintEnabled = Boolean(enabled);
+        if (currentMaintEnabled) {
+          liveStatusPill.textContent = '● PRZERWA TECHNICZNA';
+          liveStatusPill.className = 'status-pill maint';
+          toggleMaintBtn.textContent = 'WYŁĄCZ PRZERWĘ';
+          toggleMaintBtn.className = 'btn btn-ok btn-sm';
+        } else {
+          liveStatusPill.textContent = '● GRA DOSTĘPNA';
+          liveStatusPill.className = 'status-pill ok';
+          toggleMaintBtn.textContent = 'WŁĄCZ PRZERWĘ';
+          toggleMaintBtn.className = 'btn btn-danger btn-sm';
+        }
+      }
+
+      // Live public status listener
+      onSnapshot(
+        doc(db, 'system', 'status'),
+        (snap) => {
+          if (!snap.exists()) {
+            applyMaintUI(false);
+            return;
+          }
+          const d = snap.data();
+          applyMaintUI(d.maintenanceEnabled);
+
+          if (d.maintenanceEnabled) {
+            maintBanner.classList.add('visible');
+            maintBannerTitle.textContent = d.maintenanceTitle || 'Przerwa techniczna';
+            maintBannerMsg.textContent = d.maintenanceMessage || '';
+            maintBannerEta.textContent = d.maintenanceEta
+              ? 'Przewidywany powrót: ' + d.maintenanceEta
+              : '';
+          } else {
+            maintBanner.classList.remove('visible');
+          }
+
+          if (d.latestVersion) {
+            versionBadge.textContent = 'WERSJA v' + d.latestVersion + ' · WINDOWS .EXE';
+          }
+          const dl = safeHttpsUrl(d.downloadUrl);
+          if (dl) {
+            heroDownloadBtn.href = dl;
+            heroDownloadBtn.target = '_blank';
+            heroDownloadBtn.rel = 'noopener noreferrer';
+            heroDownloadBtn.textContent = d.latestVersion
+              ? 'Pobierz .exe (v' + d.latestVersion + ')'
+              : 'Pobierz najnowszą wersję .exe';
+          } else {
+            heroDownloadBtn.href = '#pobieranie';
+            heroDownloadBtn.removeAttribute('target');
+            heroDownloadBtn.textContent = 'Jak pobrać wersję .exe';
+          }
+
+          if (document.activeElement !== maintTitleInput)
+            maintTitleInput.value = d.maintenanceTitle || 'Przerwa techniczna';
+          if (document.activeElement !== maintMsgInput)
+            maintMsgInput.value = d.maintenanceMessage || '';
+          if (document.activeElement !== maintEtaInput)
+            maintEtaInput.value = d.maintenanceEta || '';
+          if (document.activeElement !== latestVerInput)
+            latestVerInput.value = d.latestVersion || '';
+          if (document.activeElement !== downloadUrlInput)
+            downloadUrlInput.value = d.downloadUrl || '';
+        },
+        () => {
+          liveStatusPill.textContent = 'Tryb offline';
+        }
+      );
+
+      // Live public active notifications listener
+      onSnapshot(
+        query(collection(db, 'notifications'), where('active', '==', true), limit(20)),
+        (snap) => {
+          const items = snap.docs.map((ds) => ({ id: ds.id, ...ds.data() }));
+          items.sort(
+            (a, b) =>
+              (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)
+          );
+          renderPublicNotifs(items);
+        },
+        () => {
+          // keep quiet offline
+        }
+      );
+
+      async function saveStatus(overrideMaint) {
+        const user = auth.currentUser;
+        if (!user) return;
+        clearFeedback();
+        const nextMaint =
+          typeof overrideMaint === 'boolean' ? overrideMaint : currentMaintEnabled;
+        try {
+          await setDoc(doc(db, 'system', 'status'), {
+            maintenanceEnabled: nextMaint,
+            maintenanceTitle: (maintTitleInput.value.trim() || 'Przerwa techniczna').slice(0, 120),
+            maintenanceMessage: (
+              maintMsgInput.value.trim() || 'Trwają prace konserwacyjne. Zapraszamy wkrótce.'
+            ).slice(0, 1000),
+            maintenanceEta: maintEtaInput.value.trim().slice(0, 100),
+            latestVersion: latestVerInput.value.trim().slice(0, 40),
+            downloadUrl: safeHttpsUrl(downloadUrlInput.value),
+            updatedBy: user.uid,
+            updatedAt: serverTimestamp(),
+          });
+          showFeedback(
+            nextMaint
+              ? 'Przerwa techniczna WŁĄCZONA — gra jest teraz zablokowana dla graczy.'
+              : 'Status serwera został zapisany.'
+          );
+        } catch (err) {
+          showFeedback(err.message || 'Błąd zapisu statusu.', true);
+        }
+      }
+
+      openAdminBtn.onclick = () => {
+        clearFeedback();
+        adminModal.classList.add('open');
+      };
+      closeAdminBtn.onclick = () => adminModal.classList.remove('open');
+      adminModal.addEventListener('click', (e) => {
+        if (e.target === adminModal) adminModal.classList.remove('open');
+      });
+
+      googleLoginBtn.onclick = async () => {
+        clearFeedback();
+        try {
+          await signInWithPopup(auth, provider);
+        } catch (err) {
+          showFeedback(
+            'Nie udało się zalogować: ' + (err.message || 'sprawdź autoryzowaną domenę w Firebase.'),
+            true
+          );
+        }
+      };
+
+      googleLogoutBtn.onclick = async () => {
+        await signOut(auth);
+        clearFeedback();
+      };
+
+      toggleMaintBtn.onclick = () => saveStatus(!currentMaintEnabled);
+      saveStatusBtn.onclick = () => saveStatus();
+
+      notifForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const user = auth.currentUser;
+        if (!user) return;
+        const title = notifTitleInput.value.trim();
+        const message = notifMsgInput.value.trim();
+        if (!title || !message) return;
+        clearFeedback();
+        const id = 'notif-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+        try {
+          await setDoc(doc(db, 'notifications', id), {
+            title: title.slice(0, 120),
+            message: message.slice(0, 1000),
+            kind: notifKindInput.value,
+            version: notifVerInput.value.trim().slice(0, 40),
+            downloadUrl: safeHttpsUrl(notifUrlInput.value),
+            active: true,
+            authorUid: user.uid,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          notifTitleInput.value = '';
+          notifMsgInput.value = '';
+          notifVerInput.value = '';
+          notifUrlInput.value = '';
+          showFeedback('Powiadomienie zostało opublikowane dla wszystkich graczy.');
+        } catch (err) {
+          showFeedback(err.message || 'Nie udało się wysłać powiadomienia.', true);
+        }
+      };
+
+      onAuthStateChanged(auth, (user) => {
+        if (adminNotifsUnsub) {
+          adminNotifsUnsub();
+          adminNotifsUnsub = null;
+        }
+        if (!user) {
+          adminAuthBox.style.display = 'block';
+          adminDashboard.style.display = 'none';
+          return;
+        }
+        adminAuthBox.style.display = 'none';
+        adminDashboard.style.display = 'block';
+        adminEmailText.textContent = user.email || '';
+
+        const isAdmin =
+          user.emailVerified &&
+          (user.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase();
+        adminUnauthorized.style.display = isAdmin ? 'none' : 'block';
+        adminControls.style.display = isAdmin ? 'block' : 'none';
+
+        if (isAdmin) {
+          adminNotifsUnsub = onSnapshot(
+            query(collection(db, 'notifications'), limit(50)),
+            (snap) => {
+              const items = snap.docs.map((ds) => ({ id: ds.id, ...ds.data() }));
+              items.sort(
+                (a, b) =>
+                  (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)
+              );
+              renderAdminNotifs(items);
+            },
+            (err) => showFeedback(err.message || 'Brak uprawnień do listy.', true)
+          );
+        }
+      });
+    </script>
   </body>
 </html>

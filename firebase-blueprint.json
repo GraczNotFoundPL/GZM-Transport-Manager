@@ -1,0 +1,152 @@
+{
+  "entities": {
+    "SystemStatus": {
+      "title": "SystemStatus",
+      "description": "Globalny status gry Transport GZM Manager (przerwa techniczna, najnowsza wersja, link do pobrania .exe).",
+      "type": "object",
+      "properties": {
+        "maintenanceEnabled": {
+          "type": "boolean",
+          "description": "Czy przerwa techniczna jest aktywna i blokuje rozgrywkę."
+        },
+        "maintenanceTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Nagłówek ekranu przerwy technicznej."
+        },
+        "maintenanceMessage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Opis powodu przerwy technicznej wyświetlany graczom."
+        },
+        "maintenanceEta": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Opcjonalny przewidywany czas zakończenia prac."
+        },
+        "latestVersion": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Numer najnowszej wersji aplikacji."
+        },
+        "downloadUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(https://.*|)$",
+          "description": "Bezpieczny link HTTPS do pliku wykonywalnego w GitHub Releases."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID administratora dokonującego ostatniej zmiany."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Czas serwera ostatniej aktualizacji statusu."
+        }
+      },
+      "required": [
+        "maintenanceEnabled",
+        "maintenanceTitle",
+        "maintenanceMessage",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "BroadcastNotification": {
+      "title": "BroadcastNotification",
+      "description": "Powiadomienie publikowane przez administratora dla wszystkich graczy (np. o nowej aktualizacji).",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Tytuł powiadomienia."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Treść powiadomienia."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["update", "info", "warning", "urgent"],
+          "description": "Typ wizualny powiadomienia."
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Opcjonalny numer wersji związany z powiadomieniem."
+        },
+        "downloadUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(https://.*|)$",
+          "description": "Opcjonalny link HTTPS do pobrania aktualizacji."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Czy powiadomienie jest aktywne i widoczne dla graczy."
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID administratora tworzącego powiadomienie."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Czas serwera utworzenia dokumentu."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Czas serwera ostatniej aktualizacji dokumentu."
+        }
+      },
+      "required": [
+        "title",
+        "message",
+        "kind",
+        "active",
+        "authorUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Wpis nadający uprawnienia administratora w bazie (zarządzany wyłącznie z konsoli Firebase).",
+      "type": "object",
+      "properties": {
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        }
+      }
+    }
+  },
+  "firestore": {
+    "/system/{statusId}": {
+      "schema": { "$ref": "#/entities/SystemStatus" },
+      "description": "Globalny dokument konfiguracyjny systemu (statusId = 'status')."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/BroadcastNotification" },
+      "description": "Komunikaty administratora dla betatesterów i odwiedzających stronę projektu."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Lista dodatkowych kont administratorów (tylko do odczytu z poziomu klienta)."
+    }
+  }
+}

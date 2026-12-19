@@ -1,0 +1,177 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Reusable Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'milosz.gaik0@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isSafeOptionalUrl(val) {
+      return val is string && val.size() <= 500 && (val.size() == 0 || val.matches('^https://.*$'));
+    }
+
+    // 3. Validation Blueprints
+    function isValidSystemStatus(data) {
+      return data.keys().hasAll([
+          'maintenanceEnabled',
+          'maintenanceTitle',
+          'maintenanceMessage',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'maintenanceEnabled',
+          'maintenanceTitle',
+          'maintenanceMessage',
+          'maintenanceEta',
+          'latestVersion',
+          'downloadUrl',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && data.maintenanceEnabled is bool
+        && data.maintenanceTitle is string
+        && data.maintenanceTitle.size() >= 1
+        && data.maintenanceTitle.size() <= 120
+        && data.maintenanceMessage is string
+        && data.maintenanceMessage.size() >= 1
+        && data.maintenanceMessage.size() <= 1000
+        && (!('maintenanceEta' in data) || (data.maintenanceEta is string && data.maintenanceEta.size() <= 100))
+        && (!('latestVersion' in data) || (data.latestVersion is string && data.latestVersion.size() <= 40))
+        && (!('downloadUrl' in data) || isSafeOptionalUrl(data.downloadUrl))
+        && data.updatedBy is string
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'title',
+          'message',
+          'kind',
+          'active',
+          'authorUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title',
+          'message',
+          'kind',
+          'version',
+          'downloadUrl',
+          'active',
+          'authorUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.message is string
+        && data.message.size() >= 1
+        && data.message.size() <= 1000
+        && data.kind in ['update', 'info', 'warning', 'urgent']
+        && (!('version' in data) || (data.version is string && data.version.size() <= 40))
+        && (!('downloadUrl' in data) || isSafeOptionalUrl(data.downloadUrl))
+        && data.active is bool
+        && data.authorUid is string
+        && isValidId(data.authorUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    // 4. Collection Rules
+    match /system/{statusId} {
+      // Public single-document read for live maintenance check & latest version info (no PII)
+      allow get: if isValidId(statusId) && statusId == 'status';
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(statusId)
+        && statusId == 'status'
+        && isValidSystemStatus(incoming())
+        && isAdmin();
+      allow update: if isSignedIn()
+        && isValidId(statusId)
+        && statusId == 'status'
+        && isValidSystemStatus(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'maintenanceEnabled',
+          'maintenanceTitle',
+          'maintenanceMessage',
+          'maintenanceEta',
+          'latestVersion',
+          'downloadUrl',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    match /notifications/{notificationId} {
+      // Public read strictly for active notifications; admins may read/list all
+      allow get: if isValidId(notificationId) && (existing().active == true || isAdmin());
+      allow list: if resource.data.active == true || isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && isAdmin();
+      allow update: if isSignedIn()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'message',
+          'kind',
+          'version',
+          'downloadUrl',
+          'active',
+          'updatedAt'
+        ])
+        && isAdmin();
+      allow delete: if isSignedIn() && isValidId(notificationId) && isAdmin();
+    }
+
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+  }
+}

@@ -16,6 +16,7 @@ import {
 import { GameState, StreetClosureReason } from '../types/transit';
 import { AUTHORIZED_OPERATORS } from '../data/authUsers';
 import { formatClock, formatPln } from '../services/simulationEngine';
+import { RemoteControlPanel } from './RemoteControlPanel';
 
 interface AdminViewProps {
   state: GameState;
@@ -106,6 +107,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
             </div>
           ))}
         </div>
+
+        {/* Live Remote Control: Maintenance Mode & Broadcast Notifications */}
+        <RemoteControlPanel />
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           {/* Economy */}

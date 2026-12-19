@@ -11,6 +11,7 @@ import {
   Pause,
   LogOut,
   Shield,
+  Bell,
 } from 'lucide-react';
 import {
   AnnouncementChannel,
@@ -59,11 +60,21 @@ import { CustomStopInput } from './components/CustomStopModal';
 import { LoginScreen } from './components/LoginScreen';
 import { BetaWelcomeModal } from './components/BetaWelcomeModal';
 import { AdminView } from './components/AdminView';
+import { MaintenanceScreen } from './components/MaintenanceScreen';
+import { RemoteNotificationsModal } from './components/RemoteNotificationsModal';
+import {
+  BroadcastNotification,
+  DEFAULT_SYSTEM_STATUS,
+  SystemStatusDoc,
+  subscribeActiveNotifications,
+  subscribeSystemStatus,
+} from './services/remoteService';
 import { AuthSession } from './data/authUsers';
 
 const STORAGE_KEY = 'takt_gzm_v3';
 const TUTORIAL_DISMISSED_KEY = 'takt_tutorial_dismissed_v1';
 const AUTH_SESSION_KEY = 'tgm_operator_session_v1';
+const SEEN_NOTIFS_KEY = 'tgm_seen_notifications_v1';
 
 const NAV_ITEMS: Array<{ id: AppTab; label: string; icon: React.ReactNode }> = [
   { id: 'map', label: 'Mapa', icon: <MapIcon className="w-4 h-4" /> },
@@ -105,6 +116,21 @@ export default function App() {
     return null;
   });
   const [showBetaThanks, setShowBetaThanks] = useState(false);
+  const [systemStatus, setSystemStatus] = useState<SystemStatusDoc>(DEFAULT_SYSTEM_STATUS);
+  const [remoteNotifications, setRemoteNotifications] = useState<BroadcastNotification[]>([]);
+  const [seenNotifIds, setSeenNotifIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(SEEN_NOTIFS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed.filter((x): x is string => typeof x === 'string');
+      }
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+  const [notifModalForceOpen, setNotifModalForceOpen] = useState(false);
 
   const [gameState, setGameState] = useState<GameState | null>(() => {
     try {
@@ -153,6 +179,42 @@ export default function App() {
     setToast({ id: String(Date.now()), title, subtitle, kind });
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 4200);
+  };
+
+  // Subscribe to live remote maintenance mode & broadcast notifications
+  useEffect(() => {
+    const unsubStatus = subscribeSystemStatus(
+      (status) => setSystemStatus(status),
+      () => {
+        // fail gracefully when offline
+      }
+    );
+    const unsubNotifs = subscribeActiveNotifications(
+      (items) => setRemoteNotifications(items),
+      () => {
+        // fail gracefully when offline
+      }
+    );
+    return () => {
+      unsubStatus();
+      unsubNotifs();
+    };
+  }, []);
+
+  const unreadRemoteNotifications = useMemo(
+    () => remoteNotifications.filter((n) => !seenNotifIds.includes(n.id)),
+    [remoteNotifications, seenNotifIds]
+  );
+
+  const handleDismissRemoteNotifications = () => {
+    const allIds = Array.from(new Set([...seenNotifIds, ...remoteNotifications.map((n) => n.id)]));
+    setSeenNotifIds(allIds);
+    setNotifModalForceOpen(false);
+    try {
+      localStorage.setItem(SEEN_NOTIFS_KEY, JSON.stringify(allIds.slice(-100)));
+    } catch {
+      // ignore
+    }
   };
 
   // Hydrate full GTFS stops from IndexedDB on load if a large stops.txt was imported
@@ -210,7 +272,7 @@ export default function App() {
 
   // Simulation tick (updates clock, economics, incidents, stats; map smoothly glides at 60 FPS!)
   useEffect(() => {
-    if (!authSession || !gameState || paused) return;
+    if (!authSession || !gameState || paused || systemStatus.maintenanceEnabled) return;
 
     const timer = window.setInterval(() => {
       setGameState((prev) => {
@@ -442,7 +504,7 @@ export default function App() {
     }, 250);
 
     return () => window.clearInterval(timer);
-  }, [Boolean(authSession), Boolean(gameState), paused, simSpeed]);
+  }, [Boolean(authSession), Boolean(gameState), paused, simSpeed, systemStatus.maintenanceEnabled]);
 
   const activeBuses = useMemo(
     () => (gameState ? computeActiveBuses(gameState) : []),
@@ -1010,8 +1072,29 @@ export default function App() {
     });
   };
 
+  if (systemStatus.maintenanceEnabled) {
+    return (
+      <MaintenanceScreen
+        status={systemStatus}
+        onWebExit={handleLogout}
+      />
+    );
+  }
+
   if (!authSession) {
-    return <LoginScreen onLogin={handleLogin} />;
+    return (
+      <>
+        <LoginScreen onLogin={handleLogin} />
+        {(notifModalForceOpen || unreadRemoteNotifications.length > 0) && (
+          <RemoteNotificationsModal
+            notifications={
+              notifModalForceOpen ? remoteNotifications : unreadRemoteNotifications
+            }
+            onDismissAll={handleDismissRemoteNotifications}
+          />
+        )}
+      </>
+    );
   }
 
   if (!gameState) {
@@ -1113,6 +1196,23 @@ export default function App() {
               </button>
             ))}
           </div>
+
+          {remoteNotifications.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setNotifModalForceOpen(true)}
+              className="relative p-2 rounded-lg bg-[#12161F] border border-[#273041] text-slate-300 hover:text-white hover:border-[#F5B700] transition-colors shrink-0"
+              title="Powiadomienia projektu"
+              aria-label="Powiadomienia projektu"
+            >
+              <Bell className="w-3.5 h-3.5" />
+              {unreadRemoteNotifications.length > 0 && (
+                <span className="absolute -top-1 -right-1 px-1 min-w-[16px] h-4 rounded-full bg-[#F5B700] text-[#050608] font-mono text-[9px] font-bold flex items-center justify-center">
+                  {unreadRemoteNotifications.length}
+                </span>
+              )}
+            </button>
+          )}
 
           <button
             type="button"
@@ -1274,6 +1374,16 @@ export default function App() {
           onContinue={() => setShowBetaThanks(false)}
         />
       )}
+      {/* Live Remote Notifications from Admin Website */}
+      {!showBetaThanks &&
+        (notifModalForceOpen || unreadRemoteNotifications.length > 0) && (
+          <RemoteNotificationsModal
+            notifications={
+              notifModalForceOpen ? remoteNotifications : unreadRemoteNotifications
+            }
+            onDismissAll={handleDismissRemoteNotifications}
+          />
+        )}
     </div>
   );
 }
