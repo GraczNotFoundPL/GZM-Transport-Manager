@@ -9,6 +9,8 @@ import {
   Settings,
   Play,
   Pause,
+  LogOut,
+  Shield,
 } from 'lucide-react';
 import {
   AnnouncementChannel,
@@ -54,9 +56,14 @@ import { EconomyView } from './components/EconomyView';
 import { SettingsView } from './components/SettingsView';
 import { TutorialOverlay } from './components/TutorialOverlay';
 import { CustomStopInput } from './components/CustomStopModal';
+import { LoginScreen } from './components/LoginScreen';
+import { BetaWelcomeModal } from './components/BetaWelcomeModal';
+import { AdminView } from './components/AdminView';
+import { AuthSession } from './data/authUsers';
 
 const STORAGE_KEY = 'takt_gzm_v3';
 const TUTORIAL_DISMISSED_KEY = 'takt_tutorial_dismissed_v1';
+const AUTH_SESSION_KEY = 'tgm_operator_session_v1';
 
 const NAV_ITEMS: Array<{ id: AppTab; label: string; icon: React.ReactNode }> = [
   { id: 'map', label: 'Mapa', icon: <MapIcon className="w-4 h-4" /> },
@@ -83,6 +90,22 @@ function appendTx(transactions: Transaction[], tx: Omit<Transaction, 'id'>): Tra
 }
 
 export default function App() {
+  const [authSession, setAuthSession] = useState<AuthSession | null>(() => {
+    try {
+      const saved =
+        localStorage.getItem(AUTH_SESSION_KEY) ??
+        sessionStorage.getItem(AUTH_SESSION_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as AuthSession;
+        if (parsed && parsed.username && parsed.displayName) return parsed;
+      }
+    } catch {
+      // ignore corrupted session
+    }
+    return null;
+  });
+  const [showBetaThanks, setShowBetaThanks] = useState(false);
+
   const [gameState, setGameState] = useState<GameState | null>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -187,7 +210,7 @@ export default function App() {
 
   // Simulation tick (updates clock, economics, incidents, stats; map smoothly glides at 60 FPS!)
   useEffect(() => {
-    if (!gameState || paused) return;
+    if (!authSession || !gameState || paused) return;
 
     const timer = window.setInterval(() => {
       setGameState((prev) => {
@@ -419,7 +442,7 @@ export default function App() {
     }, 250);
 
     return () => window.clearInterval(timer);
-  }, [Boolean(gameState), paused, simSpeed]);
+  }, [Boolean(authSession), Boolean(gameState), paused, simSpeed]);
 
   const activeBuses = useMemo(
     () => (gameState ? computeActiveBuses(gameState) : []),
@@ -453,6 +476,141 @@ export default function App() {
     setActiveTab('map');
     setPaused(false);
     pushToast(`Uruchomiono Transport GZM Manager`, `${city.name} · ${stops.length} przystanków z GTFS`, 'success');
+  };
+
+  const handleLogin = (session: AuthSession, remember: boolean) => {
+    try {
+      if (remember) {
+        localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
+        sessionStorage.removeItem(AUTH_SESSION_KEY);
+      } else {
+        sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
+        localStorage.removeItem(AUTH_SESSION_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+    setAuthSession(session);
+    setShowBetaThanks(true);
+  };
+
+  const handleLogout = () => {
+    try {
+      localStorage.removeItem(AUTH_SESSION_KEY);
+      sessionStorage.removeItem(AUTH_SESSION_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    setShowBetaThanks(false);
+    setAuthSession(null);
+    if (activeTab === 'admin') {
+      setActiveTab('map');
+    }
+  };
+
+  const handleAdminAddCash = (amount: number) => {
+    setGameState((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        cash: prev.cash + amount,
+        transactions: appendTx(prev.transactions, {
+          day: prev.day,
+          minute: prev.timeMinutes,
+          category: amount >= 0 ? 'bonus' : 'fine',
+          description: 'Korekta salda (Admin)',
+          amount,
+        }),
+      };
+    });
+    pushToast('Saldo zaktualizowane', `${amount >= 0 ? '+' : ''}${formatPln(amount)}`, 'info');
+  };
+
+  const handleAdminClearLoan = () => {
+    setGameState((prev) => (prev ? { ...prev, loanBalance: 0 } : prev));
+    pushToast('Kredyt wyzerowany', 'Saldo zadłużenia wynosi 0 zł', 'success');
+  };
+
+  const handleAdminMaxSatisfaction = () => {
+    setGameState((prev) => (prev ? { ...prev, satisfaction: 100 } : prev));
+    pushToast('Zadowolenie pasażerów', 'Ustawiono 100%', 'success');
+  };
+
+  const handleAdminSetTime = (minutes: number, advanceDay = false) => {
+    setGameState((prev) =>
+      prev
+        ? {
+            ...prev,
+            timeMinutes: minutes,
+            day: advanceDay ? prev.day + 1 : prev.day,
+          }
+        : prev
+    );
+    pushToast('Zmieniono czas symulacji', advanceDay ? 'Nowy dzień · 06:00' : 'Zegar przestawiony', 'info');
+  };
+
+  const handleAdminResolveAllIncidents = () => {
+    setGameState((prev) =>
+      prev
+        ? {
+            ...prev,
+            incidents: prev.incidents.map((i) => ({ ...i, resolved: true })),
+          }
+        : prev
+    );
+    pushToast('Zakończono wszystkie zdarzenia', 'Wszystkie ulice są przejezdne', 'success');
+  };
+
+  const handleAdminRepairAllBuses = () => {
+    setGameState((prev) =>
+      prev
+        ? {
+            ...prev,
+            buses: prev.buses.map((b) => ({ ...b, condition: 100, fuelLevel: 100 })),
+          }
+        : prev
+    );
+    pushToast('Flota naprawiona', 'Wszystkie pojazdy mają 100% sprawności', 'success');
+  };
+
+  const handleAdminGrantBus = (modelId: string) => {
+    const model = BUS_CATALOG.find((m) => m.id === modelId);
+    if (!model) return;
+    setGameState((prev) => {
+      if (!prev) return prev;
+      const num = prev.buses.length + 101;
+      return {
+        ...prev,
+        buses: [
+          ...prev.buses,
+          {
+            id: `bus-${Date.now()}`,
+            fleetNumber: `ZTM-${num}`,
+            modelId: model.id,
+            condition: 100,
+            mileageKm: 0,
+            purchasedDay: prev.day,
+            inMaintenanceUntilDay: null,
+            fuelLevel: 100,
+          },
+        ],
+      };
+    });
+    pushToast('Dodano pojazd testowy', `${model.manufacturer} ${model.model}`, 'success');
+  };
+
+  const handleAdminFreeRefreshCandidates = () => {
+    setGameState((prev) =>
+      prev
+        ? {
+            ...prev,
+            candidatePool: Array.from({ length: 6 }, (_, i) =>
+              generateDriverCandidate(`cand-${Date.now()}-${i}`)
+            ),
+          }
+        : prev
+    );
+    pushToast('Odświeżono listę kandydatów', 'Bez opłaty rekrutacyjnej', 'info');
   };
 
   const handleResetGame = () => {
@@ -852,12 +1010,24 @@ export default function App() {
     });
   };
 
+  if (!authSession) {
+    return <LoginScreen onLogin={handleLogin} />;
+  }
+
   if (!gameState) {
     return (
-      <CitySetupModal
-        onStartCity={handleStartCity}
-        loadingMessage={loadingMessage}
-      />
+      <>
+        <CitySetupModal
+          onStartCity={handleStartCity}
+          loadingMessage={loadingMessage}
+        />
+        {showBetaThanks && (
+          <BetaWelcomeModal
+            session={authSession}
+            onContinue={() => setShowBetaThanks(false)}
+          />
+        )}
+      </>
     );
   }
 
@@ -878,7 +1048,10 @@ export default function App() {
         </div>
 
         <nav className="flex items-center gap-1 overflow-x-auto min-w-0">
-          {NAV_ITEMS.map((item) => {
+          {(authSession.isAdmin
+            ? [...NAV_ITEMS, { id: 'admin' as AppTab, label: 'Admin', icon: <Shield className="w-4 h-4" /> }]
+            : NAV_ITEMS
+          ).map((item) => {
             const active = activeTab === item.id;
             return (
               <button
@@ -940,6 +1113,16 @@ export default function App() {
               </button>
             ))}
           </div>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="p-2 rounded-lg bg-[#12161F] border border-[#273041] text-slate-400 hover:text-white hover:border-[#F5B700] transition-colors shrink-0"
+            title={`Wyloguj: ${authSession.displayName}`}
+            aria-label="Wyloguj się"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+          </button>
         </div>
       </header>
 
@@ -1008,8 +1191,35 @@ export default function App() {
         {activeTab === 'settings' && (
           <SettingsView
             state={gameState}
+            authSession={authSession}
+            onLogout={handleLogout}
             onUpdateSettings={handleUpdateSettings}
             onImportGtfsStops={handleImportGtfsStops}
+            onRestartTutorial={() => {
+              try {
+                localStorage.removeItem(TUTORIAL_DISMISSED_KEY);
+              } catch {
+                // ignore
+              }
+              setTutorialVisible(true);
+              setActiveTab('map');
+            }}
+            onResetSave={handleResetGame}
+          />
+        )}
+        {activeTab === 'admin' && authSession.isAdmin && (
+          <AdminView
+            state={gameState}
+            onAddCash={handleAdminAddCash}
+            onClearLoan={handleAdminClearLoan}
+            onMaxSatisfaction={handleAdminMaxSatisfaction}
+            onSetTime={handleAdminSetTime}
+            onTriggerIncident={handleTriggerIncident}
+            onTriggerStreetClosure={handleTriggerStreetClosure}
+            onResolveAllIncidents={handleAdminResolveAllIncidents}
+            onRepairAllBuses={handleAdminRepairAllBuses}
+            onGrantBus={handleAdminGrantBus}
+            onFreeRefreshCandidates={handleAdminFreeRefreshCandidates}
             onRestartTutorial={() => {
               try {
                 localStorage.removeItem(TUTORIAL_DISMISSED_KEY);
@@ -1057,6 +1267,13 @@ export default function App() {
           }
         }}
       />
+      {/* Beta Tester Thank-You Modal after Login */}
+      {showBetaThanks && (
+        <BetaWelcomeModal
+          session={authSession}
+          onContinue={() => setShowBetaThanks(false)}
+        />
+      )}
     </div>
   );
 }

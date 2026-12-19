@@ -3,6 +3,7 @@ import { Wrench, ShoppingCart, Trash2, Users, Zap, Fuel, Gauge } from 'lucide-re
 import { BusModel, GameState } from '../types/transit';
 import { BUS_CATALOG } from '../data/catalog';
 import { formatPln } from '../services/simulationEngine';
+import { BusBlueprintSvg } from './BusBlueprintSvg';
 
 interface FleetViewProps {
   state: GameState;
@@ -161,12 +162,10 @@ export const FleetView: React.FC<FleetViewProps> = ({
                   key={model.id}
                   className="bg-[#0D1016] border border-[#1E2533] rounded-xl overflow-hidden flex flex-col hover:border-[#334155] transition-colors"
                 >
-                  <div className="aspect-[4/3] bg-[#12161F] relative overflow-hidden">
-                    <img
-                      src={model.imageUrl}
-                      alt={`${model.manufacturer} ${model.model}`}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
+                  <div className="aspect-[16/9] bg-[#0A0D13] relative overflow-hidden border-b border-[#1E2533]">
+                    <BusBlueprintSvg
+                      busClass={model.busClass}
+                      lengthMeters={model.lengthMeters}
                     />
                   </div>
                   <div className="p-5 flex-1 flex flex-col justify-between gap-4">

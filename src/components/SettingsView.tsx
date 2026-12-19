@@ -9,8 +9,11 @@ import {
   Map as MapIcon,
   Sliders,
   BookOpen,
+  LogOut,
+  UserCheck,
 } from 'lucide-react';
 import { BusStop, GameSettings, GameState } from '../types/transit';
+import { AuthSession } from '../data/authUsers';
 import {
   getBuiltinGzmStops,
   GZM_OFFICIAL_GTFS_PORTAL,
@@ -19,6 +22,8 @@ import {
 
 interface SettingsViewProps {
   state: GameState;
+  authSession: AuthSession;
+  onLogout: () => void;
   onUpdateSettings: (settings: GameSettings) => void;
   onImportGtfsStops: (stops: BusStop[], sourceLabel: string) => void;
   onRestartTutorial: () => void;
@@ -27,6 +32,8 @@ interface SettingsViewProps {
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   state,
+  authSession,
+  onLogout,
   onUpdateSettings,
   onImportGtfsStops,
   onRestartTutorial,
@@ -339,6 +346,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </button>
             </div>
           </div>
+        </div>
+        {/* Operator Account */}
+        <div className="bg-[#0D1016] border border-[#1E2533] rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#F5B700]/10 border border-[#F5B700]/30 flex items-center justify-center shrink-0">
+              <UserCheck className="w-5 h-5 text-[#F5B700]" />
+            </div>
+            <div>
+              <div className="text-sm font-bold text-white">{authSession.displayName}</div>
+              <div className="text-xs text-slate-400">
+                {authSession.role} · {authSession.depot}
+              </div>
+              <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+                Login: {authSession.username}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="px-4 py-2 text-xs font-semibold bg-[#1B2230] border border-[#2E3A50] text-white rounded-lg hover:border-[#F5B700] flex items-center gap-1.5"
+          >
+            <LogOut className="w-3.5 h-3.5 text-[#F5B700]" />
+            Wyloguj się
+          </button>
         </div>
       </div>
     </div>

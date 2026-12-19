@@ -17,20 +17,17 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
 
       - name: Zainstaluj Rust (stable)
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
 
       - name: Zainstaluj zależności npm
-        run: npm ci
+        run: npm install
 
       - name: Zbuduj aplikację Windows (.exe / .msi)
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          args: --target x86_64-pc-windows-msvc
+        run: npx --yes @tauri-apps/cli@2 build --target x86_64-pc-windows-msvc
 
       - name: Udostępnij pliki .exe jako artefakt
         uses: actions/upload-artifact@v4

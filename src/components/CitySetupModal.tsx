@@ -1,8 +1,9 @@
 import React, { useRef, useState } from 'react';
 import { MapPin, Upload, Loader2, ArrowRight, Database, CheckCircle2, ExternalLink } from 'lucide-react';
 import { BusStop, CityConfig, DifficultyMode } from '../types/transit';
-import { HERO_IMAGE, PRESET_CITIES } from '../data/catalog';
+import { PRESET_CITIES } from '../data/catalog';
 import { GZM_BUILTIN_GTFS_STOPS, GZM_OFFICIAL_GTFS_PORTAL, parseGtfsStopsTxt } from '../data/gzmGtfsStops';
+import { GzmNetworkPanel } from './GzmNetworkPanel';
 
 interface CitySetupModalProps {
   onStartCity: (
@@ -228,15 +229,9 @@ export const CitySetupModal: React.FC<CitySetupModalProps> = ({ onStartCity, loa
           </div>
         </div>
 
-        {/* Right: Hero Visual */}
-        <div className="lg:col-span-5 relative min-h-[260px] bg-black overflow-hidden flex flex-col justify-end">
-          <img
-            src={HERO_IMAGE}
-            alt="Nowoczesny autobus miejski w Metropolii GZM"
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover opacity-80"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#050608] via-[#050608]/45 to-transparent" />
+        {/* Right: Vector GZM Corridor Schematic */}
+        <div className="lg:col-span-5 relative min-h-[260px] bg-[#07090D] overflow-hidden flex flex-col justify-end">
+          <GzmNetworkPanel />
           <div className="relative p-6 lg:p-8 text-white space-y-3">
             <div className="text-xs font-mono font-bold text-[#F5B700]">
               {selectedCity.country}

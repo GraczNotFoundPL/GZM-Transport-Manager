@@ -91,7 +91,6 @@ export interface BusModel {
   ecoScore: number;
   maxSpeedKmh: number;
   requiresArticulatedLicense: boolean;
-  imageUrl: string;
   description: string;
 }
 
@@ -370,6 +369,7 @@ export type AppTab =
   | 'fleet'
   | 'drivers'
   | 'economy'
-  | 'settings';
+  | 'settings'
+  | 'admin';
 
 export type DifficultyMode = 'standard' | 'challenge' | 'sandbox';

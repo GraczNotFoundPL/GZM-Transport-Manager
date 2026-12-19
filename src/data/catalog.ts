@@ -68,8 +68,6 @@ export const GZM_HUB_CITIES: Record<string, string[]> = {
   'gzm-tychy': ['Tychy', 'Mikołów', 'Katowice'],
 };
 
-export const HERO_IMAGE = '/src/assets/images/transit_hub_hero_1797705215551.jpg';
-
 export const BUS_CATALOG: BusModel[] = [
   {
     id: 'mini-urban-9',
@@ -85,7 +83,6 @@ export const BUS_CATALOG: BusModel[] = [
     ecoScore: 68,
     maxSpeedKmh: 58,
     requiresArticulatedLicense: false,
-    imageUrl: '/src/assets/images/bus_minibus_9m_1797705217026.jpg',
     description: 'Zwrotny minibus na linie dowozowe do centrów przesiadkowych GZM i osiedlowe pętle.',
   },
   {
@@ -102,7 +99,6 @@ export const BUS_CATALOG: BusModel[] = [
     ecoScore: 55,
     maxSpeedKmh: 62,
     requiresArticulatedLicense: false,
-    imageUrl: '/src/assets/images/bus_electric_12m_1797705216681.jpg',
     description: 'Sprawdzony autobus niskopodłogowy klasy 12m, podstawa linii ZTM w całej metropolii.',
   },
   {
@@ -119,7 +115,6 @@ export const BUS_CATALOG: BusModel[] = [
     ecoScore: 79,
     maxSpeedKmh: 62,
     requiresArticulatedLicense: false,
-    imageUrl: '/src/assets/images/bus_electric_12m_1797705216681.jpg',
     description: 'Napęd hybrydowy odzyskuje energię podczas jazdy w korkach na DTŚ i ul. Chorzowskiej.',
   },
   {
@@ -136,7 +131,6 @@ export const BUS_CATALOG: BusModel[] = [
     ecoScore: 100,
     maxSpeedKmh: 60,
     requiresArticulatedLicense: false,
-    imageUrl: '/src/assets/images/bus_electric_12m_1797705216681.jpg',
     description: 'Zeroemisyjny elektryk z wyższą dopłatą metropolitalną i najniższym kosztem kilometra.',
   },
   {
@@ -153,7 +147,6 @@ export const BUS_CATALOG: BusModel[] = [
     ecoScore: 62,
     maxSpeedKmh: 58,
     requiresArticulatedLicense: true,
-    imageUrl: '/src/assets/images/bus_articulated_18m_1797705217033.jpg',
     description: 'Pojemny przegubowiec na Metrolinie (M1, M2, M3, M10). Wymaga uprawnień na 18m.',
   },
   {
@@ -170,7 +163,6 @@ export const BUS_CATALOG: BusModel[] = [
     ecoScore: 100,
     maxSpeedKmh: 58,
     requiresArticulatedLicense: true,
-    imageUrl: '/src/assets/images/bus_articulated_18m_1797705217033.jpg',
     description: 'Flagowy zeroemisyjny przegubowiec metropolitalny o ogromnej pojemności.',
   },
 ];
