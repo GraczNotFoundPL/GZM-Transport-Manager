@@ -631,6 +631,35 @@
               <h3 style="margin:0 0 8px; font-size:0.95rem;">Lista opublikowanych powiadomień</h3>
               <div id="adminNotifsList"></div>
             </div>
+
+            <div class="card" style="margin-top:16px; padding:18px;">
+              <h3 style="margin:0 0 4px; font-size:0.95rem;">Konta betatesterów (online)</h3>
+              <p style="margin:0 0 12px; font-size:0.78rem; color:var(--muted);">
+                Dodawaj, blokuj i usuwaj konta bez przebudowy pliku .exe. Hasła są zapisywane jako bezpieczny hash SHA-256 z solą.
+              </p>
+              <form id="userForm" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:8px; align-items:end; margin-bottom:12px;">
+                <div class="field" style="margin-bottom:0;">
+                  <label for="newUserLogin">Login (a-z, 0-9, _ -)</label>
+                  <input id="newUserLogin" type="text" required minlength="3" maxlength="32" placeholder="np. marek" />
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                  <label for="newUserPass">Hasło (min. 4 znaki)</label>
+                  <input id="newUserPass" type="password" required minlength="4" placeholder="Hasło" />
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                  <label for="newUserName">Nazwa wyświetlana</label>
+                  <input id="newUserName" type="text" maxlength="80" placeholder="np. M. Nowak" />
+                </div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <label style="display:flex; align-items:center; gap:5px; font-size:0.78rem; color:var(--muted); cursor:pointer; white-space:nowrap;">
+                    <input id="newUserAdmin" type="checkbox" style="width:auto; accent-color:var(--yellow);" />
+                    Admin
+                  </label>
+                  <button class="btn btn-primary btn-sm" style="flex:1;" type="submit">Dodaj</button>
+                </div>
+              </form>
+              <div id="adminUsersList"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -709,9 +738,34 @@
       const notifMsgInput = document.getElementById('notifMsgInput');
       const notifUrlInput = document.getElementById('notifUrlInput');
       const adminNotifsList = document.getElementById('adminNotifsList');
+      const userForm = document.getElementById('userForm');
+      const newUserLogin = document.getElementById('newUserLogin');
+      const newUserPass = document.getElementById('newUserPass');
+      const newUserName = document.getElementById('newUserName');
+      const newUserAdmin = document.getElementById('newUserAdmin');
+      const adminUsersList = document.getElementById('adminUsersList');
 
       let currentMaintEnabled = false;
       let adminNotifsUnsub = null;
+      let adminUsersUnsub = null;
+
+      function bytesToHex(bytes) {
+        return Array.from(bytes)
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('');
+      }
+
+      function generateSaltHex(len = 12) {
+        const arr = new Uint8Array(len);
+        crypto.getRandomValues(arr);
+        return bytesToHex(arr);
+      }
+
+      async function hashPassword(password, salt) {
+        const data = new TextEncoder().encode(salt + ':' + password);
+        const digest = await crypto.subtle.digest('SHA-256', data);
+        return bytesToHex(new Uint8Array(digest));
+      }
 
       function safeHttpsUrl(val) {
         if (typeof val !== 'string') return '';
@@ -863,6 +917,106 @@
           row.appendChild(info);
           row.appendChild(btns);
           adminNotifsList.appendChild(row);
+        });
+      }
+
+      function renderAdminUsers(items) {
+        adminUsersList.innerHTML = '';
+        if (!items.length) {
+          const p = document.createElement('p');
+          p.style.fontSize = '0.8rem';
+          p.style.color = 'var(--muted)';
+          p.textContent = 'Brak kont w chmurze. Nadal działają 3 domyślne konta lokalne.';
+          adminUsersList.appendChild(p);
+          return;
+        }
+        items.forEach((u) => {
+          const row = document.createElement('div');
+          row.className = 'admin-row';
+
+          const info = document.createElement('div');
+          const t = document.createElement('div');
+          t.style.fontWeight = '700';
+          t.textContent =
+            u.id +
+            ' — ' +
+            (u.displayName || u.id) +
+            (u.isAdmin ? ' [ADMIN]' : '') +
+            (u.enabled === false ? ' [ZABLOKOWANE]' : '');
+          const m = document.createElement('div');
+          m.style.color = 'var(--muted)';
+          m.style.fontSize = '0.75rem';
+          m.textContent = u.role || 'Betatester';
+          info.appendChild(t);
+          info.appendChild(m);
+
+          const btns = document.createElement('div');
+          btns.style.display = 'flex';
+          btns.style.gap = '6px';
+          btns.style.flexShrink = '0';
+
+          const pwBtn = document.createElement('button');
+          pwBtn.type = 'button';
+          pwBtn.className = 'btn btn-secondary btn-sm';
+          pwBtn.textContent = 'Nowe hasło';
+          pwBtn.onclick = async () => {
+            const np = window.prompt('Podaj nowe hasło dla konta „' + u.id + '” (min. 4 znaki):');
+            if (!np || np.length < 4) return;
+            try {
+              const salt = generateSaltHex(12);
+              const hash = await hashPassword(np, salt);
+              await updateDoc(doc(db, 'betaAccounts', u.id), {
+                passwordSalt: salt,
+                passwordHash: hash,
+                updatedBy: auth.currentUser.uid,
+                updatedAt: serverTimestamp(),
+              });
+              showFeedback('Zmieniono hasło dla „' + u.id + '”.');
+            } catch (err) {
+              showFeedback(err.message || 'Błąd zmiany hasła.', true);
+            }
+          };
+
+          const blkBtn = document.createElement('button');
+          blkBtn.type = 'button';
+          blkBtn.className = u.enabled === false ? 'btn btn-ok btn-sm' : 'btn btn-secondary btn-sm';
+          blkBtn.textContent = u.enabled === false ? 'Odblokuj' : 'Zablokuj';
+          blkBtn.onclick = async () => {
+            try {
+              await updateDoc(doc(db, 'betaAccounts', u.id), {
+                enabled: u.enabled === false,
+                updatedBy: auth.currentUser.uid,
+                updatedAt: serverTimestamp(),
+              });
+              showFeedback(
+                u.enabled === false
+                  ? 'Odblokowano konto „' + u.id + '”.'
+                  : 'Zablokowano konto „' + u.id + '”.'
+              );
+            } catch (err) {
+              showFeedback(err.message || 'Błąd aktualizacji konta.', true);
+            }
+          };
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn btn-danger btn-sm';
+          delBtn.textContent = 'Usuń';
+          delBtn.onclick = async () => {
+            try {
+              await deleteDoc(doc(db, 'betaAccounts', u.id));
+              showFeedback('Usunięto konto „' + u.id + '”.');
+            } catch (err) {
+              showFeedback(err.message || 'Błąd usuwania konta.', true);
+            }
+          };
+
+          btns.appendChild(pwBtn);
+          btns.appendChild(blkBtn);
+          btns.appendChild(delBtn);
+          row.appendChild(info);
+          row.appendChild(btns);
+          adminUsersList.appendChild(row);
         });
       }
 
@@ -1041,10 +1195,55 @@
         }
       };
 
+      userForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const user = auth.currentUser;
+        if (!user) return;
+        const username = newUserLogin.value.trim().toLowerCase();
+        const password = newUserPass.value;
+        if (!/^[a-z0-9_-]{3,32}$/.test(username)) {
+          showFeedback('Login może mieć 3–32 znaki: małe litery a-z, cyfry, _ lub -.', true);
+          return;
+        }
+        if (password.length < 4) {
+          showFeedback('Hasło musi mieć minimum 4 znaki.', true);
+          return;
+        }
+        clearFeedback();
+        try {
+          const salt = generateSaltHex(12);
+          const hash = await hashPassword(password, salt);
+          const isAdm = Boolean(newUserAdmin.checked);
+          await setDoc(doc(db, 'betaAccounts', username), {
+            username,
+            displayName: (newUserName.value.trim() || username).slice(0, 80),
+            role: isAdm ? 'Główny betatester' : 'Betatester',
+            isAdmin: isAdm,
+            enabled: true,
+            passwordSalt: salt,
+            passwordHash: hash,
+            updatedBy: user.uid,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          newUserLogin.value = '';
+          newUserPass.value = '';
+          newUserName.value = '';
+          newUserAdmin.checked = false;
+          showFeedback('Dodano konto betatestera „' + username + '”. Może zalogować się od razu.');
+        } catch (err) {
+          showFeedback(err.message || 'Nie udało się dodać konta.', true);
+        }
+      };
+
       onAuthStateChanged(auth, (user) => {
         if (adminNotifsUnsub) {
           adminNotifsUnsub();
           adminNotifsUnsub = null;
+        }
+        if (adminUsersUnsub) {
+          adminUsersUnsub();
+          adminUsersUnsub = null;
         }
         if (!user) {
           adminAuthBox.style.display = 'block';
@@ -1073,6 +1272,15 @@
               renderAdminNotifs(items);
             },
             (err) => showFeedback(err.message || 'Brak uprawnień do listy.', true)
+          );
+          adminUsersUnsub = onSnapshot(
+            query(collection(db, 'betaAccounts'), limit(100)),
+            (snap) => {
+              const items = snap.docs.map((ds) => ({ id: ds.id, ...ds.data() }));
+              items.sort((a, b) => a.id.localeCompare(b.id, 'pl'));
+              renderAdminUsers(items);
+            },
+            (err) => showFeedback(err.message || 'Brak uprawnień do listy kont.', true)
           );
         }
       });

@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   limit,
   onSnapshot,
   query,
@@ -12,6 +13,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { signInWithPopup, signOut } from 'firebase/auth';
+import { AuthSession } from '../data/authUsers';
 import {
   ADMIN_EMAIL,
   auth,
@@ -284,6 +286,231 @@ export async function deleteBroadcastNotification(id: string) {
   const path = `notifications/${id}`;
   try {
     await deleteDoc(doc(db, 'notifications', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+/**
+ * Beta Accounts (managed live in Firestore without rebuilding .exe)
+ */
+export interface BetaAccountRecord {
+  username: string;
+  displayName: string;
+  role: string;
+  isAdmin: boolean;
+  enabled: boolean;
+  passwordSalt: string;
+  passwordHash: string;
+  updatedBy: string;
+  createdAt: Date | null;
+  updatedAt: Date | null;
+}
+
+export type RemoteLoginResult =
+  | { status: 'ok'; session: AuthSession }
+  | { status: 'blocked' }
+  | { status: 'invalid' }
+  | { status: 'not_found' };
+
+export function normalizeBetaUsername(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+export function isValidBetaUsername(username: string): boolean {
+  return /^[a-z0-9_-]{3,32}$/.test(username);
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+export function generateSaltHex(lengthBytes = 12): string {
+  const bytes = new Uint8Array(lengthBytes);
+  crypto.getRandomValues(bytes);
+  return bytesToHex(bytes);
+}
+
+export async function hashPasswordWithSalt(password: string, saltHex: string): Promise<string> {
+  const data = new TextEncoder().encode(`${saltHex}:${password}`);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return bytesToHex(new Uint8Array(digest));
+}
+
+export async function verifyBetaAccountRemote(
+  rawUsername: string,
+  password: string
+): Promise<RemoteLoginResult> {
+  const username = normalizeBetaUsername(rawUsername);
+  if (!isValidBetaUsername(username)) {
+    return { status: 'not_found' };
+  }
+  const path = `betaAccounts/${username}`;
+  try {
+    const snap = await getDoc(doc(db, 'betaAccounts', username));
+    if (!snap.exists()) return { status: 'not_found' };
+    const d = snap.data();
+    if (d.enabled === false) return { status: 'blocked' };
+    if (typeof d.passwordSalt !== 'string' || typeof d.passwordHash !== 'string') {
+      return { status: 'invalid' };
+    }
+    const candidateHash = await hashPasswordWithSalt(password, d.passwordSalt);
+    if (candidateHash !== d.passwordHash) return { status: 'invalid' };
+    return {
+      status: 'ok',
+      session: {
+        username,
+        displayName: typeof d.displayName === 'string' && d.displayName.trim() ? d.displayName : username,
+        role: typeof d.role === 'string' && d.role.trim() ? d.role : 'Betatester',
+        depot: 'Program betatestów GZM',
+        isAdmin: Boolean(d.isAdmin),
+      },
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export function subscribeBetaAccountStatus(
+  rawUsername: string,
+  onBlocked: () => void
+): () => void {
+  const username = normalizeBetaUsername(rawUsername);
+  if (!isValidBetaUsername(username)) return () => {};
+  return onSnapshot(
+    doc(db, 'betaAccounts', username),
+    (snap) => {
+      if (snap.exists() && snap.data().enabled === false) {
+        onBlocked();
+      }
+    },
+    () => {
+      // ignore offline errors
+    }
+  );
+}
+
+export function subscribeBetaAccountsAdmin(
+  onUpdate: (items: BetaAccountRecord[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const path = 'betaAccounts';
+  const q = query(collection(db, path), limit(100));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: BetaAccountRecord[] = snap.docs.map((docSnap) => {
+        const d = docSnap.data();
+        return {
+          username: docSnap.id,
+          displayName: typeof d.displayName === 'string' ? d.displayName : docSnap.id,
+          role: typeof d.role === 'string' ? d.role : 'Betatester',
+          isAdmin: Boolean(d.isAdmin),
+          enabled: d.enabled !== false,
+          passwordSalt: typeof d.passwordSalt === 'string' ? d.passwordSalt : '',
+          passwordHash: typeof d.passwordHash === 'string' ? d.passwordHash : '',
+          updatedBy: typeof d.updatedBy === 'string' ? d.updatedBy : '',
+          createdAt: toDate(d.createdAt),
+          updatedAt: toDate(d.updatedAt),
+        };
+      });
+      items.sort((a, b) => a.username.localeCompare(b.username, 'pl'));
+      onUpdate(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    }
+  );
+}
+
+export async function createBetaAccount(input: {
+  username: string;
+  password: string;
+  displayName: string;
+  role: string;
+  isAdmin: boolean;
+}) {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Najpierw zaloguj się kontem administratora Google.');
+  const username = normalizeBetaUsername(input.username);
+  if (!isValidBetaUsername(username)) {
+    throw new Error('Login może mieć 3–32 znaki: małe litery a-z, cyfry, _ lub -.');
+  }
+  if (input.password.length < 4) {
+    throw new Error('Hasło musi mieć minimum 4 znaki.');
+  }
+  const salt = generateSaltHex(12);
+  const hash = await hashPasswordWithSalt(input.password, salt);
+  const path = `betaAccounts/${username}`;
+  try {
+    await setDoc(doc(db, 'betaAccounts', username), {
+      username,
+      displayName: (input.displayName.trim() || username).slice(0, 80),
+      role: (input.role.trim() || (input.isAdmin ? 'Główny betatester' : 'Betatester')).slice(0, 60),
+      isAdmin: Boolean(input.isAdmin),
+      enabled: true,
+      passwordSalt: salt,
+      passwordHash: hash,
+      updatedBy: user.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function setBetaAccountEnabled(username: string, enabled: boolean) {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Najpierw zaloguj się kontem administratora Google.');
+  const normalized = normalizeBetaUsername(username);
+  const path = `betaAccounts/${normalized}`;
+  try {
+    await updateDoc(doc(db, 'betaAccounts', normalized), {
+      enabled,
+      updatedBy: user.uid,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function resetBetaAccountPassword(username: string, newPassword: string) {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Najpierw zaloguj się kontem administratora Google.');
+  if (newPassword.length < 4) {
+    throw new Error('Nowe hasło musi mieć minimum 4 znaki.');
+  }
+  const normalized = normalizeBetaUsername(username);
+  const salt = generateSaltHex(12);
+  const hash = await hashPasswordWithSalt(newPassword, salt);
+  const path = `betaAccounts/${normalized}`;
+  try {
+    await updateDoc(doc(db, 'betaAccounts', normalized), {
+      passwordSalt: salt,
+      passwordHash: hash,
+      updatedBy: user.uid,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteBetaAccount(username: string) {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Najpierw zaloguj się kontem administratora Google.');
+  const normalized = normalizeBetaUsername(username);
+  const path = `betaAccounts/${normalized}`;
+  try {
+    await deleteDoc(doc(db, 'betaAccounts', normalized));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

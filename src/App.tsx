@@ -67,6 +67,7 @@ import {
   DEFAULT_SYSTEM_STATUS,
   SystemStatusDoc,
   subscribeActiveNotifications,
+  subscribeBetaAccountStatus,
   subscribeSystemStatus,
 } from './services/remoteService';
 import { AuthSession } from './data/authUsers';
@@ -569,6 +570,15 @@ export default function App() {
       setActiveTab('map');
     }
   };
+
+  // Immediately kick session if admin disables this account in Firebase
+  useEffect(() => {
+    if (!authSession?.username) return;
+    return subscribeBetaAccountStatus(authSession.username, () => {
+      handleLogout();
+      pushToast('Konto zablokowane', 'Administrator zawiesił dostęp dla tego loginu.', 'warning');
+    });
+  }, [authSession?.username]);
 
   const handleAdminAddCash = (amount: number) => {
     setGameState((prev) => {

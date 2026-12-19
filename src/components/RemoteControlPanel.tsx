@@ -10,20 +10,31 @@ import {
   Send,
   Trash2,
   Wrench,
+  UserPlus,
+  Users,
+  Ban,
+  CheckCircle2,
+  KeyRound,
 } from 'lucide-react';
 import { auth, ADMIN_EMAIL } from '../firebase';
 import {
+  BetaAccountRecord,
   BroadcastNotification,
   DEFAULT_SYSTEM_STATUS,
   RemoteNotificationKind,
   SystemStatusDoc,
+  createBetaAccount,
   createBroadcastNotification,
+  deleteBetaAccount,
   deleteBroadcastNotification,
+  resetBetaAccountPassword,
   saveSystemStatus,
+  setBetaAccountEnabled,
   setNotificationActive,
   signInAdminWithGoogle,
   signOutAdmin,
   subscribeAllNotificationsAdmin,
+  subscribeBetaAccountsAdmin,
   subscribeSystemStatus,
 } from '../services/remoteService';
 
@@ -47,6 +58,15 @@ export const RemoteControlPanel: React.FC = () => {
   const [notifVersion, setNotifVersion] = useState('');
   const [notifUrl, setNotifUrl] = useState('');
   const [notifications, setNotifications] = useState<BroadcastNotification[]>([]);
+
+  const [betaAccounts, setBetaAccounts] = useState<BetaAccountRecord[]>([]);
+  const [newUsername, setNewUsername] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [newDisplayName, setNewDisplayName] = useState('');
+  const [newRole, setNewRole] = useState('Betatester');
+  const [newIsAdmin, setNewIsAdmin] = useState(false);
+  const [editingPwUser, setEditingPwUser] = useState<string | null>(null);
+  const [editingPwValue, setEditingPwValue] = useState('');
 
   const isAuthorizedAdmin =
     Boolean(fbUser?.emailVerified) &&
@@ -76,14 +96,71 @@ export const RemoteControlPanel: React.FC = () => {
   useEffect(() => {
     if (!isAuthorizedAdmin) {
       setNotifications([]);
+      setBetaAccounts([]);
       return;
     }
-    const unsub = subscribeAllNotificationsAdmin(
+    const unsubNotifs = subscribeAllNotificationsAdmin(
       (items) => setNotifications(items),
       (err) => setStatusMsg({ kind: 'err', text: err.message })
     );
-    return unsub;
+    const unsubUsers = subscribeBetaAccountsAdmin(
+      (items) => setBetaAccounts(items),
+      (err) => setStatusMsg({ kind: 'err', text: err.message })
+    );
+    return () => {
+      unsubNotifs();
+      unsubUsers();
+    };
   }, [isAuthorizedAdmin]);
+
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStatusMsg(null);
+    setBusy(true);
+    try {
+      await createBetaAccount({
+        username: newUsername,
+        password: newPassword,
+        displayName: newDisplayName,
+        role: newRole,
+        isAdmin: newIsAdmin,
+      });
+      setStatusMsg({
+        kind: 'ok',
+        text: `Dodano konto betatestera „${newUsername.trim().toLowerCase()}”. Może zalogować się od razu.`,
+      });
+      setNewUsername('');
+      setNewPassword('');
+      setNewDisplayName('');
+      setNewRole('Betatester');
+      setNewIsAdmin(false);
+    } catch (err) {
+      setStatusMsg({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Nie udało się utworzyć konta.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResetPw = async (username: string) => {
+    setStatusMsg(null);
+    setBusy(true);
+    try {
+      await resetBetaAccountPassword(username, editingPwValue);
+      setEditingPwUser(null);
+      setEditingPwValue('');
+      setStatusMsg({ kind: 'ok', text: `Zmieniono hasło dla „${username}”.` });
+    } catch (err) {
+      setStatusMsg({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Nie udało się zmienić hasła.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleLogin = async () => {
     setStatusMsg(null);
@@ -403,6 +480,175 @@ export const RemoteControlPanel: React.FC = () => {
               </div>
             </div>
           )}
+
+          {/* Live Beta Accounts Manager */}
+          <div className="lg:col-span-2 p-4 rounded-xl bg-[#12161F] border border-[#273041] space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5 text-[#F5B700]" />
+                Konta betatesterów online ({betaAccounts.length})
+              </div>
+              <span className="text-[11px] text-slate-400">
+                Hasła są szyfrowane (SHA-256 + sól) · działa od razu bez przebudowy .exe
+              </span>
+            </div>
+
+            <form
+              onSubmit={handleCreateUser}
+              className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end"
+            >
+              <div className="md:col-span-3">
+                <label className="block text-[10px] text-slate-400 mb-1">Login (a-z, 0-9, _ -)</label>
+                <input
+                  type="text"
+                  required
+                  value={newUsername}
+                  onChange={(e) => setNewUsername(e.target.value)}
+                  placeholder="np. marek"
+                  className="w-full px-3 py-1.5 text-xs font-mono bg-[#0D1016] border border-[#273041] rounded-lg text-white"
+                />
+              </div>
+              <div className="md:col-span-3">
+                <label className="block text-[10px] text-slate-400 mb-1">Hasło (min. 4 znaki)</label>
+                <input
+                  type="password"
+                  required
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Hasło"
+                  className="w-full px-3 py-1.5 text-xs bg-[#0D1016] border border-[#273041] rounded-lg text-white"
+                />
+              </div>
+              <div className="md:col-span-3">
+                <label className="block text-[10px] text-slate-400 mb-1">Nazwa wyświetlana</label>
+                <input
+                  type="text"
+                  value={newDisplayName}
+                  onChange={(e) => setNewDisplayName(e.target.value)}
+                  placeholder="np. M. Nowak"
+                  className="w-full px-3 py-1.5 text-xs bg-[#0D1016] border border-[#273041] rounded-lg text-white"
+                />
+              </div>
+              <div className="md:col-span-3 flex items-center gap-2">
+                <label className="flex items-center gap-1.5 text-[11px] text-slate-300 whitespace-nowrap cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newIsAdmin}
+                    onChange={(e) => setNewIsAdmin(e.target.checked)}
+                    className="accent-[#F5B700]"
+                  />
+                  Admin
+                </label>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="flex-1 py-1.5 px-3 text-xs font-bold bg-[#F5B700] hover:bg-[#fbbf24] text-[#050608] rounded-lg inline-flex items-center justify-center gap-1 disabled:opacity-50"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  Dodaj konto
+                </button>
+              </div>
+            </form>
+
+            {betaAccounts.length > 0 ? (
+              <div className="divide-y divide-[#1E2533]">
+                {betaAccounts.map((acc) => (
+                  <div
+                    key={acc.username}
+                    className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-mono font-bold text-white">{acc.username}</span>
+                      <span className="text-slate-400 ml-2">{acc.displayName}</span>
+                      {acc.isAdmin && (
+                        <span className="ml-2 px-1.5 py-0.5 rounded bg-[#F5B700]/15 text-[#F5B700] text-[10px] font-bold">
+                          ADMIN
+                        </span>
+                      )}
+                      {!acc.enabled && (
+                        <span className="ml-2 px-1.5 py-0.5 rounded bg-red-950/70 text-red-300 text-[10px] font-bold">
+                          ZABLOKOWANE
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {editingPwUser === acc.username ? (
+                        <>
+                          <input
+                            type="password"
+                            value={editingPwValue}
+                            onChange={(e) => setEditingPwValue(e.target.value)}
+                            placeholder="Nowe hasło"
+                            className="w-28 px-2 py-1 text-xs bg-[#0D1016] border border-[#273041] rounded text-white"
+                          />
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleResetPw(acc.username)}
+                            className="px-2 py-1 rounded bg-[#F5B700] text-[#050608] font-bold text-[11px]"
+                          >
+                            Zapisz
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingPwUser(null);
+                              setEditingPwValue('');
+                            }}
+                            className="px-2 py-1 rounded bg-[#0D1016] border border-[#273041] text-slate-300 text-[11px]"
+                          >
+                            Anuluj
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingPwUser(acc.username);
+                              setEditingPwValue('');
+                            }}
+                            className="p-1.5 rounded-lg bg-[#0D1016] border border-[#273041] text-slate-300 hover:text-white"
+                            title="Zmień hasło"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void setBetaAccountEnabled(acc.username, !acc.enabled)}
+                            className={`p-1.5 rounded-lg border ${
+                              acc.enabled
+                                ? 'bg-[#0D1016] border-[#273041] text-amber-300 hover:border-amber-500'
+                                : 'bg-emerald-950/60 border-emerald-700 text-emerald-300'
+                            }`}
+                            title={acc.enabled ? 'Zablokuj konto' : 'Odblokuj konto'}
+                          >
+                            {acc.enabled ? (
+                              <Ban className="w-3.5 h-3.5" />
+                            ) : (
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void deleteBetaAccount(acc.username)}
+                            className="p-1.5 rounded-lg bg-red-950/50 border border-red-800/70 text-red-300 hover:bg-red-900/60"
+                            title="Usuń konto"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-xs text-slate-400">
+                Brak kont dodanych w chmurze. Nadal działają też 3 domyślne konta awaryjne z pliku lokalnego.
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

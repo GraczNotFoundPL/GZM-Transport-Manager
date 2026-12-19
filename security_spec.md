@@ -38,3 +38,9 @@
 - **Query Trust Test**: Closed via `allow list: if resource.data.active == true || isAdmin();`.
 - **Privilege Escalation**: Closed via `allow write: if false;` on `/admins/{adminId}`.
 - **XSS URL Injection**: Closed via `^https://.*$` regex validation on `downloadUrl` both in Firestore rules and client rendering.
+
+## 4. Beta Accounts Collection (`/betaAccounts/{username}`)
+- Stores game login accounts managed live by the verified admin (no email/phone/PII; password stored strictly as salted SHA-256 hex digest).
+- `get` allowed by exact normalized username (`^[a-z0-9_\-]{3,32}$`) for login verification and live block checks.
+- `list` strictly restricted to verified admins (`isAdmin()`) to prevent account enumeration.
+- `create`, `update`, and `delete` strictly restricted to verified admins with full schema validation, immutable `username` and `createdAt`, `updatedBy == request.auth.uid`, and `request.time` timestamp enforcement.

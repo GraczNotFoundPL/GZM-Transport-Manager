@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff, Lock, LogIn, User, Loader2, ShieldCheck } from 'lucide-react';
 import { AuthSession, verifyOperatorCredentials } from '../data/authUsers';
+import { verifyBetaAccountRemote } from '../services/remoteService';
 import { GzmNetworkPanel } from './GzmNetworkPanel';
 
 interface LoginScreenProps {
@@ -15,7 +16,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!username.trim() || !password) {
       setError('Wprowadź login betatestera oraz hasło.');
@@ -24,15 +25,33 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
     setError(null);
     setSubmitting(true);
 
-    window.setTimeout(() => {
-      const session = verifyOperatorCredentials(username, password);
-      if (!session) {
+    try {
+      const remote = await verifyBetaAccountRemote(username, password);
+      if (remote.status === 'ok') {
+        onLogin(remote.session, remember);
+        return;
+      }
+      if (remote.status === 'blocked') {
+        setSubmitting(false);
+        setError('To konto zostało zablokowane przez administratora.');
+        return;
+      }
+      if (remote.status === 'invalid') {
         setSubmitting(false);
         setError('Nieprawidłowy login lub hasło betatestera.');
         return;
       }
-      onLogin(session, remember);
-    }, 420);
+    } catch {
+      // Offline or Firestore unreachable — fall back cleanly to built-in accounts
+    }
+
+    const session = verifyOperatorCredentials(username, password);
+    if (!session) {
+      setSubmitting(false);
+      setError('Nieprawidłowy login lub hasło betatestera.');
+      return;
+    }
+    onLogin(session, remember);
   };
 
   return (

@@ -133,6 +133,73 @@
           "maxLength": 200
         }
       }
+    },
+    "BetaAccount": {
+      "title": "BetaAccount",
+      "description": "Konto betatestera przechowywane w chmurze z zahashowanym hasłem SHA-256 + sól (bez danych PII).",
+      "type": "object",
+      "properties": {
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "isAdmin": {
+          "type": "boolean"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "passwordSalt": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]+$"
+        },
+        "passwordHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "username",
+        "displayName",
+        "role",
+        "isAdmin",
+        "enabled",
+        "passwordSalt",
+        "passwordHash",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -147,6 +214,10 @@
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminRecord" },
       "description": "Lista dodatkowych kont administratorów (tylko do odczytu z poziomu klienta)."
+    },
+    "/betaAccounts/{username}": {
+      "schema": { "$ref": "#/entities/BetaAccount" },
+      "description": "Dynamiczna lista kont betatesterów zarządzana przez administratora ze strony projektu i gry."
     }
   }
 }
