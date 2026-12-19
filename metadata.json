@@ -1,0 +1,6 @@
+{
+  "name": "Takt",
+  "description": "Symulator komunikacji miejskiej Metropolii GZM z mapą OSM Klasyczna, bazą przystanków GTFS, edytorem linii i brygad, graficznym kreatorem komunikatów GZM oraz ekonomią floty i kadr.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

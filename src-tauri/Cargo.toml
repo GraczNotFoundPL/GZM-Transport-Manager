@@ -1,0 +1,19 @@
+[package]
+name = "transport-gzm-manager"
+version = "0.1.0"
+description = "Transport GZM Manager — Symulator Komunikacji Miejskiej GZM"
+authors = ["Transport GZM Manager"]
+edition = "2021"
+rust-version = "1.77.2"
+
+[lib]
+name = "transport_gzm_manager_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
