@@ -393,7 +393,7 @@ export const RemoteControlPanel: React.FC = () => {
                 value={latestVersion}
                 onChange={(e) => setLatestVersion(e.target.value)}
                 maxLength={40}
-                placeholder="Wersja (np. 0.2.0)"
+                placeholder="Wersja (np. 0.2.1)"
                 className="px-3 py-1.5 text-xs bg-[#0D1016] border border-[#273041] rounded-lg text-white"
               />
             </div>

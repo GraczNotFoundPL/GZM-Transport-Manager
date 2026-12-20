@@ -511,6 +511,91 @@ export function getClosureRequirements(
   return reqs;
 }
 
+function normalizeStreetName(raw?: string): string {
+  return (raw ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/^(ul\.|al\.|pl\.|os\.)\s*/i, '')
+    .replace(/\s+/g, ' ');
+}
+
+function pointToSegmentDistanceMeters(
+  lat: number,
+  lon: number,
+  a: [number, number],
+  b: [number, number]
+): number {
+  const mPerDegLat = 111320;
+  const mPerDegLon = 111320 * Math.cos((lat * Math.PI) / 180);
+  const px = (lon - a[1]) * mPerDegLon;
+  const py = (lat - a[0]) * mPerDegLat;
+  const dx = (b[1] - a[1]) * mPerDegLon;
+  const dy = (b[0] - a[0]) * mPerDegLat;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq < 1e-6) {
+    return Math.hypot(px, py);
+  }
+  const t = Math.max(0, Math.min(1, (px * dx + py * dy) / lenSq));
+  return Math.hypot(px - t * dx, py - t * dy);
+}
+
+/**
+ * Returns ONLY stops lying directly on an actively closed street
+ * (ignoring stops on nearby open streets, traffic jams, mass events, or tram breakdowns).
+ */
+export function getClosedStreetStopsMap(
+  incidents: ActiveIncident[],
+  stops: BusStop[]
+): Map<string, string> {
+  const result = new Map<string, string>();
+  const stopsById = new Map(stops.map((s) => [s.id, s]));
+
+  for (const inc of incidents) {
+    if (inc.resolved) continue;
+    if (inc.type !== 'street_closure' && !inc.requiresDetour) continue;
+
+    const label = inc.streetName || inc.title;
+    const isFallbackStreetName =
+      !inc.streetName || inc.streetName.toLowerCase().startsWith('ul. w rejonie');
+    const incStreetNorm = isFallbackStreetName ? '' : normalizeStreetName(inc.streetName);
+    const segments = inc.blockedSegments ?? [];
+
+    for (const stopId of inc.affectedStopIds) {
+      const stop = stopsById.get(stopId);
+      if (!stop) continue;
+
+      const isAnchorStop = distanceKm(stop.lat, stop.lon, inc.lat, inc.lon) * 1000 <= 20;
+      const stopStreetNorm = normalizeStreetName(stop.street);
+      const matchesStreet =
+        Boolean(incStreetNorm) && Boolean(stopStreetNorm) && stopStreetNorm === incStreetNorm;
+
+      let nearBlockedSegment = false;
+      if (segments.length > 0 && !matchesStreet && !isAnchorStop) {
+        for (const seg of segments) {
+          for (let i = 0; i < seg.length - 1; i++) {
+            if (pointToSegmentDistanceMeters(stop.lat, stop.lon, seg[i], seg[i + 1]) <= 60) {
+              nearBlockedSegment = true;
+              break;
+            }
+          }
+          if (nearBlockedSegment) break;
+        }
+      }
+
+      if (
+        isAnchorStop ||
+        matchesStreet ||
+        nearBlockedSegment ||
+        (segments.length === 0 && !incStreetNorm)
+      ) {
+        result.set(stopId, label);
+      }
+    }
+  }
+
+  return result;
+}
+
 export function spawnStreetClosureIncident(
   state: GameState,
   reason?: StreetClosureReason
@@ -576,9 +661,33 @@ export function spawnStreetClosureIncident(
     ]);
   }
 
-  // Mark all stops inside the closure radius as closed
+  // Mark ONLY stops directly on the closed street (street name match, anchor stop, or <=60m from blocked segment)
+  const fallbackStreetName = !stop.street;
+  const targetStreetNorm = (stop.street ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/^(ul\.|al\.|pl\.|os\.)\s*/i, '')
+    .replace(/\s+/g, ' ');
   affectedStopIds = state.stops
-    .filter((s) => distanceKm(stop.lat, stop.lon, s.lat, s.lon) * 1000 <= radiusMeters * 0.92)
+    .filter((s) => {
+      const distM = distanceKm(stop.lat, stop.lon, s.lat, s.lon) * 1000;
+      if (distM > radiusMeters * 0.92) return false;
+      if (s.id === stop.id || distM <= 20) return true;
+      const sStreetNorm = (s.street ?? '')
+        .trim()
+        .toLowerCase()
+        .replace(/^(ul\.|al\.|pl\.|os\.)\s*/i, '')
+        .replace(/\s+/g, ' ');
+      if (!fallbackStreetName && sStreetNorm && sStreetNorm === targetStreetNorm) return true;
+      for (const seg of blockedSegments) {
+        for (let i = 0; i < seg.length - 1; i++) {
+          if (pointToSegmentDistanceMeters(s.lat, s.lon, seg[i], seg[i + 1]) <= 60) {
+            return true;
+          }
+        }
+      }
+      return false;
+    })
     .map((s) => s.id);
   if (!affectedStopIds.includes(stop.id)) {
     affectedStopIds.push(stop.id);

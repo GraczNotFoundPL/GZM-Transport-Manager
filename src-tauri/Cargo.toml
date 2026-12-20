@@ -1,6 +1,6 @@
 [package]
 name = "transport-gzm-manager"
-version = "0.2.0"
+version = "0.2.1"
 description = "Transport GZM Manager — Symulator Komunikacji Miejskiej GZM"
 authors = ["Transport GZM Manager"]
 edition = "2021"

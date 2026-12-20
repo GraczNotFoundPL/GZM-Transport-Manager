@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.2.1';
 export const WHATS_NEW_STORAGE_PREFIX = 'tgm_whats_new_hidden_v';
 
 export interface WhatsNewEntry {
@@ -16,32 +16,32 @@ export const CURRENT_RELEASE_NOTES: {
 } = {
   version: APP_VERSION,
   title: 'Co nowego w Transport GZM Manager?',
-  subtitle: 'Aktualizacja operacyjna — więcej realizmu w dyspozytorni i lepszy kontakt z testerami.',
+  subtitle: 'Aktualizacja v0.2.1 — poprawki mapy, blokada przystanków na zamkniętych ulicach i reset haseł.',
   dateLabel: 'Grudzień 2026',
   items: [
     {
-      tag: 'NOWOŚĆ',
-      title: 'Tablica odjazdów SDIP / SIP na żywo',
+      tag: 'POPRAWKA',
+      title: 'Blokada przystanków tylko na zamkniętej ulicy',
       description:
-        'Po kliknięciu dowolnego przystanku na mapie wyświetla się elektroniczna tablica odjazdów z najbliższymi kursami, opóźnieniami i oznaczeniem linii zastępczych Z.',
+        'Podczas tworzenia i edycji linii nie można dodawać przystanków leżących bezpośrednio na zamkniętej ulicy (oznaczone czerwonym ✕). Przystanki na sąsiednich ulicach i przy pozostałych zdarzeniach są w pełni klikalne.',
+    },
+    {
+      tag: 'POPRAWKA',
+      title: 'Stabilne nazwy przystanków i klikanie w strefach zdarzeń',
+      description:
+        'Usunięto miganie nazw przystanków po najechaniu myszką oraz poprawiono warstwy mapy, dzięki czemu obszary zdarzeń i linie tras nie przechwytują kliknięć.',
     },
     {
       tag: 'NOWOŚĆ',
-      title: 'Kontrolerzy biletów i czystość taboru',
+      title: 'Wymuszanie resetu hasła w panelu administratora',
       description:
-        'Zatrudniaj kontrolerów w zakładce Budżet, aby ograniczać jazdę na gapę i zbierać wpływy z mandatów. W zakładce Flota dbaj o czystość autobusów w myjni zajezdni.',
+        'Administrator może wylogować użytkownika (także z zapamiętanej sesji) i wymusić zmianę hasła przy kolejnym logowaniu starym hasłem.',
     },
     {
       tag: 'NOWOŚĆ',
-      title: 'Wydarzenia masowe i komunikacja zastępcza (Z)',
+      title: 'Tablica SIP, kontrolerzy, czystość floty i zgłoszenia (seria 0.2)',
       description:
-        'Koncerty w Spodku czy mecze na Stadionie Śląskim zwiększają popyt na pasażerów, a awarie sieci tramwajowej pozwalają szybko uruchomić linię zastępczą typu Z.',
-    },
-    {
-      tag: 'SYSTEM',
-      title: 'Sprawdzanie aktualizacji i kontakt z administratorem',
-      description:
-        'Gra wykrywa nowe wydania .exe, a w Ustawieniach możesz zgłaszać błędy/pomysły oraz wysyłać prośby o zmianę loginu, hasła lub nazwy wyświetlanej.',
+        'W serii 0.2 dodano też elektroniczną tablicę odjazdów SDIP/SIP, kontrolerów biletów, myjnię taboru, wydarzenia masowe, linie zastępcze Z oraz formularz zgłoszeń w Ustawieniach.',
     },
   ],
 };

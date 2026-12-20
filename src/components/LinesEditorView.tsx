@@ -29,6 +29,7 @@ import {
   findTripConflicts,
   formatClock,
   generateTripsWithHeadway,
+  getClosedStreetStopsMap,
   getStopTimetableForTrip,
 } from '../services/simulationEngine';
 import { TransitMap } from './TransitMap';
@@ -101,8 +102,26 @@ export const LinesEditorView: React.FC<LinesEditorViewProps> = ({
   const [previewTripId, setPreviewTripId] = useState<string | null>(null);
   const [addStopMode, setAddStopMode] = useState(false);
   const [pendingStopCoords, setPendingStopCoords] = useState<{ lat: number; lon: number } | null>(null);
+  const [blockedStopNotice, setBlockedStopNotice] = useState<string | null>(null);
+  const blockedNoticeTimerRef = React.useRef<number | null>(null);
 
   const stopsMap = useMemo(() => new Map(state.stops.map((s) => [s.id, s])), [state.stops]);
+  const closedStreetStopMap = useMemo(
+    () => getClosedStreetStopsMap(state.incidents, state.stops),
+    [state.incidents, state.stops]
+  );
+  const closedStreetStopIds = useMemo(
+    () => Array.from(closedStreetStopMap.keys()),
+    [closedStreetStopMap]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (blockedNoticeTimerRef.current) {
+        window.clearTimeout(blockedNoticeTimerRef.current);
+      }
+    };
+  }, []);
 
   const selectedLine = state.lines.find((l) => l.id === selectedLineId) ?? state.lines[0] ?? null;
   const selectedDir =
@@ -251,10 +270,22 @@ export const LinesEditorView: React.FC<LinesEditorViewProps> = ({
   const handleToggleStopInDirection = async (stop: BusStop) => {
     if (!selectedLine || !selectedDir || subTab !== 'directions') return;
     const currentIds = selectedDir.stops.map((s) => s.stopId);
-    const nextIds =
-      currentIds[currentIds.length - 1] === stop.id
-        ? currentIds.slice(0, -1)
-        : [...currentIds, stop.id];
+    const isAlreadyLast = currentIds[currentIds.length - 1] === stop.id;
+    const closedStreet = closedStreetStopMap.get(stop.id);
+    if (closedStreet && !isAlreadyLast) {
+      setBlockedStopNotice(
+        `Nie można dodać przystanku „${stop.name}” — ulica (${closedStreet}) jest obecnie zamknięta.`
+      );
+      if (blockedNoticeTimerRef.current) {
+        window.clearTimeout(blockedNoticeTimerRef.current);
+      }
+      blockedNoticeTimerRef.current = window.setTimeout(() => setBlockedStopNotice(null), 4500);
+      return;
+    }
+    setBlockedStopNotice(null);
+    const nextIds = isAlreadyLast
+      ? currentIds.slice(0, -1)
+      : [...currentIds, stop.id];
     await recalculateDirectionRoute(selectedLine, selectedDir.id, nextIds);
   };
 
@@ -944,6 +975,7 @@ export const LinesEditorView: React.FC<LinesEditorViewProps> = ({
                   highlightedLineId={selectedLine.id}
                   highlightedDirectionId={selectedDir?.id ?? null}
                   editableStopIds={selectedDir?.stops.map((s) => s.stopId) ?? []}
+                  detourClosedStopIds={closedStreetStopIds}
                   addStopMode={addStopMode}
                   onStopClick={handleToggleStopInDirection}
                   onMapClick={(lat, lon) => {
@@ -952,37 +984,45 @@ export const LinesEditorView: React.FC<LinesEditorViewProps> = ({
                     }
                   }}
                 />
-                <div className="absolute top-3 left-14 z-[400] flex flex-wrap items-center gap-2">
-                  <div className="bg-[#0A0C10]/90 border border-[#273041] rounded-lg px-3 py-1.5 text-xs font-medium text-slate-200 shadow-lg">
-                    {addStopMode ? (
-                      <span className="text-[#10B981] font-semibold">
-                        Kliknij miejsce na mapie, aby postawić niestandardowy przystanek
-                      </span>
-                    ) : (
-                      <>
-                        Edycja kierunku{' '}
-                        <span className="font-mono font-bold text-[#F5B700]">
-                          {selectedDir?.code}
+                <div className="absolute top-3 left-14 z-[400] flex flex-col items-start gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="bg-[#0A0C10]/90 border border-[#273041] rounded-lg px-3 py-1.5 text-xs font-medium text-slate-200 shadow-lg">
+                      {addStopMode ? (
+                        <span className="text-[#10B981] font-semibold">
+                          Kliknij miejsce na mapie, aby postawić niestandardowy przystanek
                         </span>
-                        : klikaj przystanki GTFS na mapie
-                      </>
-                    )}
+                      ) : (
+                        <>
+                          Edycja kierunku{' '}
+                          <span className="font-mono font-bold text-[#F5B700]">
+                            {selectedDir?.code}
+                          </span>
+                          : klikaj przystanki GTFS na mapie
+                        </>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddStopMode((v) => !v);
+                        setPendingStopCoords(null);
+                      }}
+                      className={`px-3 py-1.5 text-xs font-bold rounded-lg border shadow-lg transition-all flex items-center gap-1.5 whitespace-nowrap ${
+                        addStopMode
+                          ? 'bg-[#10B981] text-[#050608] border-[#10B981]'
+                          : 'bg-[#0D1016]/95 text-white border-[#273041] hover:border-[#10B981]'
+                      }`}
+                    >
+                      <MapPin className="w-3.5 h-3.5" />
+                      {addStopMode ? 'Anuluj stawianie' : 'Utwórz niestandardowy przystanek'}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAddStopMode((v) => !v);
-                      setPendingStopCoords(null);
-                    }}
-                    className={`px-3 py-1.5 text-xs font-bold rounded-lg border shadow-lg transition-all flex items-center gap-1.5 whitespace-nowrap ${
-                      addStopMode
-                        ? 'bg-[#10B981] text-[#050608] border-[#10B981]'
-                        : 'bg-[#0D1016]/95 text-white border-[#273041] hover:border-[#10B981]'
-                    }`}
-                  >
-                    <MapPin className="w-3.5 h-3.5" />
-                    {addStopMode ? 'Anuluj stawianie' : 'Utwórz niestandardowy przystanek'}
-                  </button>
+                  {blockedStopNotice && (
+                    <div className="bg-red-950/95 border border-red-600/80 text-red-100 rounded-lg px-3 py-1.5 text-xs font-medium shadow-lg flex items-center gap-2 max-w-md">
+                      <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                      <span>{blockedStopNotice}</span>
+                    </div>
+                  )}
                 </div>
 
                 {pendingStopCoords && (

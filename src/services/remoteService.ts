@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore';
 import { signInWithPopup, signOut } from 'firebase/auth';
 import { AuthSession } from '../data/authUsers';
+import { APP_VERSION } from '../constants/version';
 import {
   ADMIN_EMAIL,
   auth,
@@ -631,7 +632,7 @@ export async function submitBugReport(input: {
       category: input.category,
       title: input.title.trim().slice(0, 120),
       description: input.description.trim().slice(0, 1500),
-      appVersion: (input.appVersion.trim() || '0.2.0').slice(0, 40),
+      appVersion: (input.appVersion.trim() || APP_VERSION).slice(0, 40),
       status: 'new',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
