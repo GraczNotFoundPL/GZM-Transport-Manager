@@ -34,6 +34,7 @@ interface SettingsViewProps {
   onLogout: () => void;
   onUpdateSettings: (settings: GameSettings) => void;
   onImportGtfsStops: (stops: BusStop[], sourceLabel: string) => void;
+  onImportSave: (importedState: GameState) => void;
   onRestartTutorial: () => void;
   onOpenWhatsNew: () => void;
   onNotify: (msg: string) => void;
@@ -47,6 +48,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onLogout,
   onUpdateSettings,
   onImportGtfsStops,
+  onImportSave,
   onRestartTutorial,
   onOpenWhatsNew,
   onNotify,
@@ -54,8 +56,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const s = state.settings;
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const saveFileRef = useRef<HTMLInputElement | null>(null);
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const [importErr, setImportErr] = useState<string | null>(null);
+  const [saveMsg, setSaveMsg] = useState<string | null>(null);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
   const [showBugModal, setShowBugModal] = useState(false);
   const [showAccountReqModal, setShowAccountReqModal] = useState(false);
   const hasNewerVersion = isRemoteVersionNewer(APP_VERSION, systemStatus.latestVersion);
@@ -84,6 +89,82 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setImportMsg(`Wczytano wszystkie przystanki: ${stops.length} unikalnych z pliku ${file.name} (w pliku było ${totalInFile}).`);
     } catch (err) {
       setImportErr(err instanceof Error ? err.message : 'Błąd parsowania pliku GTFS.');
+    }
+  };
+
+  const handleExportSave = () => {
+    setSaveErr(null);
+    setSaveMsg(null);
+    try {
+      const payload = {
+        format: 'transport-gzm-save',
+        formatVersion: 1,
+        appVersion: APP_VERSION,
+        exportedAt: new Date().toISOString(),
+        gameState: state,
+      };
+      const json = JSON.stringify(payload, null, 2);
+      const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const rawCity = (state.city?.name ?? 'gzm')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'gzm';
+      const fileName = `transport-gzm-zapis-${rawCity}-dzien-${state.day}.json`;
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      setSaveMsg(`Wyeksportowano zapis do pliku ${fileName}.`);
+      onNotify(`Zapis wyeksportowany: ${fileName}`);
+    } catch {
+      setSaveErr('Nie udało się wygenerować pliku zapisu.');
+    }
+  };
+
+  const handleImportSaveFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setSaveErr(null);
+    setSaveMsg(null);
+    if (file.size > 20 * 1024 * 1024) {
+      setSaveErr('Plik jest zbyt duży (maksymalnie 20 MB).');
+      return;
+    }
+    try {
+      const raw = await file.text();
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      const candidate =
+        parsed &&
+        parsed.format === 'transport-gzm-save' &&
+        parsed.gameState &&
+        typeof parsed.gameState === 'object'
+          ? (parsed.gameState as Record<string, unknown>)
+          : parsed;
+
+      if (
+        !candidate ||
+        candidate.initialized !== true ||
+        !candidate.city ||
+        typeof candidate.city !== 'object' ||
+        !Array.isArray(candidate.lines) ||
+        !Array.isArray(candidate.stops) ||
+        !Array.isArray(candidate.buses)
+      ) {
+        setSaveErr('Nieprawidłowy plik zapisu Transport GZM Manager.');
+        return;
+      }
+
+      onImportSave(candidate as unknown as GameState);
+      setSaveMsg(`Wczytano zapis z pliku ${file.name}.`);
+    } catch {
+      setSaveErr('Nie udało się odczytać pliku zapisu (uszkodzony JSON).');
     }
   };
 
@@ -348,18 +429,52 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </button>
             </div>
 
-            <div className="pt-4 flex flex-wrap items-center justify-between gap-4">
-              <div className="text-xs text-slate-400">
-                Zapis gry jest przechowywany automatycznie w pamięci przeglądarki.
+            <div className="pt-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs text-slate-400">
+                  Zapis gry jest przechowywany automatycznie lokalnie na komputerze. Możesz go też wyeksportować lub wczytać z pliku .json.
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={saveFileRef}
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={handleImportSaveFile}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleExportSave}
+                    className="px-4 py-2 text-xs font-bold bg-[#F5B700] hover:bg-[#fbbf24] text-[#050608] rounded-lg flex items-center gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Eksportuj zapis (.json)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => saveFileRef.current?.click()}
+                    className="px-4 py-2 text-xs font-semibold bg-[#1B2230] border border-[#2E3A50] text-white rounded-lg hover:border-[#F5B700] flex items-center gap-1.5"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-[#F5B700]" />
+                    Wczytaj zapis (.json)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onResetSave}
+                    className="px-4 py-2 text-xs font-semibold bg-red-950/60 border border-red-800/70 text-red-300 rounded-lg hover:bg-red-900/60 flex items-center gap-1.5"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Resetuj zapis
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={onResetSave}
-                className="px-4 py-2 text-xs font-semibold bg-red-950/60 border border-red-800/70 text-red-300 rounded-lg hover:bg-red-900/60 flex items-center gap-1.5"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Resetuj zapis i wróć do konfiguratora
-              </button>
+              {saveMsg && (
+                <div className="text-xs text-emerald-400 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>{saveMsg}</span>
+                </div>
+              )}
+              {saveErr && <div className="text-xs text-red-400">{saveErr}</div>}
             </div>
           </div>
         </div>

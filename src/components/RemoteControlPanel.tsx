@@ -290,7 +290,7 @@ export const RemoteControlPanel: React.FC = () => {
         <div>
           <h2 className="text-sm font-bold text-white flex items-center gap-2">
             <Cloud className="w-4 h-4 text-[#F5B700]" />
-            Zdalne zarządzanie online (strona projektu + gra / .exe)
+            Zdalne zarządzanie online (strona projektu + gra .exe)
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
             Wysyłaj powiadomienia o aktualizacjach oraz włączaj przerwę techniczną w czasie rzeczywistym.

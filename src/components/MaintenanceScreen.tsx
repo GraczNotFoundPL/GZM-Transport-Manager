@@ -59,7 +59,7 @@ export const MaintenanceScreen: React.FC<MaintenanceScreenProps> = ({
 
           {exitedWeb && (
             <p className="text-xs text-slate-400">
-              Możesz teraz bezpiecznie zamknąć tę kartę przeglądarki.
+              Możesz teraz bezpiecznie zamknąć okno gry.
             </p>
           )}
         </div>

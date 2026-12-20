@@ -815,6 +815,35 @@ export default function App() {
     setActiveTab('map');
   };
 
+  const handleImportSave = (imported: GameState) => {
+    const normalized: GameState = {
+      ...imported,
+      gtfsSource: imported.gtfsSource ?? 'Zaimportowany zapis (.json)',
+      settings: { ...DEFAULT_SETTINGS, ...(imported.settings ?? {}) },
+      buses: (imported.buses ?? []).map((b) => ({
+        ...b,
+        cleanliness: b.cleanliness ?? 100,
+      })),
+      drivers: imported.drivers ?? [],
+      candidatePool: imported.candidatePool ?? [],
+      incidents: imported.incidents ?? [],
+      announcements: imported.announcements ?? [],
+      transactions: imported.transactions ?? [],
+      dailyStats: imported.dailyStats ?? [],
+      ticketInspectorsCount: imported.ticketInspectorsCount ?? 0,
+      todayFareFines: imported.todayFareFines ?? 0,
+    };
+    void saveGtfsStopsToIdb(normalized.stops, normalized.gtfsSource);
+    setPaused(true);
+    setTutorialVisible(false);
+    setGameState(normalized);
+    pushToast(
+      'Wczytano zapis gry',
+      `${normalized.city?.name ?? 'GZM'} · dzień ${normalized.day} (pauza)`,
+      'success'
+    );
+  };
+
   const handleAddCustomStop = (data: CustomStopInput): BusStop => {
     const newStop: BusStop = {
       id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
@@ -1616,6 +1645,7 @@ export default function App() {
             onLogout={handleLogout}
             onUpdateSettings={handleUpdateSettings}
             onImportGtfsStops={handleImportGtfsStops}
+            onImportSave={handleImportSave}
             onOpenWhatsNew={() => setShowWhatsNew(true)}
             onNotify={(msg) => pushToast('Wysłano', msg, 'success')}
             onRestartTutorial={() => {
