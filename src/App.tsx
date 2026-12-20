@@ -119,13 +119,21 @@ export default function App() {
         sessionStorage.getItem(AUTH_SESSION_KEY);
       if (saved) {
         const parsed = JSON.parse(saved) as AuthSession;
-        if (parsed && parsed.username && parsed.displayName) return parsed;
+        if (parsed && parsed.username && parsed.displayName) {
+          if (parsed.mustChangePassword) {
+            localStorage.removeItem(AUTH_SESSION_KEY);
+            sessionStorage.removeItem(AUTH_SESSION_KEY);
+            return null;
+          }
+          return parsed;
+        }
       }
     } catch {
       // ignore corrupted session
     }
     return null;
   });
+  const [logoutNotice, setLogoutNotice] = useState<string | null>(null);
   const [showBetaThanks, setShowBetaThanks] = useState(false);
   const [showWhatsNew, setShowWhatsNew] = useState<boolean>(() => {
     try {
@@ -409,12 +417,19 @@ export default function App() {
           nextDay += 1;
         }
 
-        incidents = incidents.map((inc) => {
+        let incidentsChanged = false;
+        const checkedIncidents = incidents.map((inc) => {
           if (inc.resolved) return inc;
           const elapsed = (nextDay - inc.startedAtDay) * 1440 + (nextTime - inc.startedAtMin);
-          if (elapsed >= inc.durationMinutes) return { ...inc, resolved: true };
+          if (elapsed >= inc.durationMinutes) {
+            incidentsChanged = true;
+            return { ...inc, resolved: true };
+          }
           return inc;
         });
+        if (incidentsChanged) {
+          incidents = checkedIncidents;
+        }
 
         economyAccumulatorRef.current += deltaGameMin;
         incidentTimerRef.current += deltaGameMin;
@@ -625,6 +640,7 @@ export default function App() {
     } catch {
       // ignore storage errors
     }
+    setLogoutNotice(null);
     setAuthSession(session);
     setShowBetaThanks(true);
   };
@@ -638,19 +654,42 @@ export default function App() {
     }
     setShowBetaThanks(false);
     setAuthSession(null);
+    setLogoutNotice(null);
     if (activeTab === 'admin') {
       setActiveTab('map');
     }
   };
 
-  // Immediately kick session if admin disables this account in Firebase
+  const handleLogoutWithNotice = (noticeMessage: string) => {
+    handleLogout();
+    setLogoutNotice(noticeMessage);
+  };
+
+  // Immediately kick live or remembered session if admin disables account or triggers password reset
   useEffect(() => {
     if (!authSession?.username) return;
-    return subscribeBetaAccountStatus(authSession.username, () => {
-      handleLogout();
-      pushToast('Konto zablokowane', 'Administrator zawiesił dostęp dla tego loginu.', 'warning');
+    const localSessionVersion = authSession.sessionVersion ?? 1;
+    return subscribeBetaAccountStatus(authSession.username, localSessionVersion, (reason) => {
+      if (reason === 'blocked') {
+        handleLogoutWithNotice('Twoje konto zostało zablokowane przez administratora.');
+        pushToast('Konto zablokowane', 'Administrator zawiesił dostęp dla tego loginu.', 'warning');
+      } else if (reason === 'password_reset') {
+        handleLogoutWithNotice(
+          'Administrator wymusił reset hasła. Zaloguj się starym hasłem, aby ustawić nowe.'
+        );
+        pushToast(
+          'Wymagany reset hasła',
+          'Zaloguj się ponownie starym hasłem, aby ustawić nowe.',
+          'warning'
+        );
+      } else {
+        handleLogoutWithNotice(
+          'Twoja sesja wygasła (zmieniono hasło lub zresetowano sesję). Zaloguj się ponownie.'
+        );
+        pushToast('Sesja wygasła', 'Zaloguj się ponownie.', 'warning');
+      }
     });
-  }, [authSession?.username]);
+  }, [authSession?.username, authSession?.sessionVersion]);
 
   const handleAdminAddCash = (amount: number) => {
     setGameState((prev) => {
@@ -1342,7 +1381,11 @@ export default function App() {
   if (!authSession) {
     return (
       <>
-        <LoginScreen onLogin={handleLogin} />
+        <LoginScreen
+          onLogin={handleLogin}
+          notice={logoutNotice}
+          onClearNotice={() => setLogoutNotice(null)}
+        />
         {showWhatsNew && <WhatsNewModal onClose={handleCloseWhatsNew} />}
         {!showWhatsNew && (notifModalForceOpen || unreadRemoteNotifications.length > 0) && (
           <RemoteNotificationsModal

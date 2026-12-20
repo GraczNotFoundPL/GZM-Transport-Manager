@@ -15,6 +15,7 @@ import {
   Ban,
   CheckCircle2,
   KeyRound,
+  RotateCcw,
   Bug,
   UserCog,
 } from 'lucide-react';
@@ -44,6 +45,7 @@ import {
   subscribeBetaAccountsAdmin,
   subscribeBugReportsAdmin,
   subscribeSystemStatus,
+  triggerBetaPasswordReset,
   updateAccountRequestStatus,
   updateBugReportStatus,
 } from '../services/remoteService';
@@ -168,18 +170,40 @@ export const RemoteControlPanel: React.FC = () => {
     }
   };
 
-  const handleResetPw = async (username: string) => {
+  const handleResetPw = async (acc: BetaAccountRecord) => {
     setStatusMsg(null);
     setBusy(true);
     try {
-      await resetBetaAccountPassword(username, editingPwValue);
+      await resetBetaAccountPassword(acc.username, editingPwValue, acc.sessionVersion);
       setEditingPwUser(null);
       setEditingPwValue('');
-      setStatusMsg({ kind: 'ok', text: `Zmieniono hasło dla „${username}”.` });
+      setStatusMsg({
+        kind: 'ok',
+        text: `Zmieniono hasło dla „${acc.username}” i wylogowano zapamiętane sesje.`,
+      });
     } catch (err) {
       setStatusMsg({
         kind: 'err',
         text: err instanceof Error ? err.message : 'Nie udało się zmienić hasła.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleForcePasswordReset = async (acc: BetaAccountRecord) => {
+    setStatusMsg(null);
+    setBusy(true);
+    try {
+      await triggerBetaPasswordReset(acc.username, acc.sessionVersion);
+      setStatusMsg({
+        kind: 'ok',
+        text: `Wymuszono reset hasła dla „${acc.username}”. Użytkownik został wylogowany — po zalogowaniu starym hasłem zobaczy okienko zmiany hasła.`,
+      });
+    } catch (err) {
+      setStatusMsg({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Nie udało się wymusić resetu hasła.',
       });
     } finally {
       setBusy(false);
@@ -594,6 +618,11 @@ export const RemoteControlPanel: React.FC = () => {
                           ZABLOKOWANE
                         </span>
                       )}
+                      {acc.mustChangePassword && (
+                        <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-950/70 text-amber-300 text-[10px] font-bold">
+                          RESET HASŁA
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {editingPwUser === acc.username ? (
@@ -608,7 +637,7 @@ export const RemoteControlPanel: React.FC = () => {
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={() => void handleResetPw(acc.username)}
+                            onClick={() => void handleResetPw(acc)}
                             className="px-2 py-1 rounded bg-[#F5B700] text-[#050608] font-bold text-[11px]"
                           >
                             Zapisz
@@ -628,12 +657,22 @@ export const RemoteControlPanel: React.FC = () => {
                         <>
                           <button
                             type="button"
+                            disabled={busy}
+                            onClick={() => void handleForcePasswordReset(acc)}
+                            className="px-2 py-1.5 rounded-lg bg-[#0D1016] border border-amber-700/60 text-amber-300 hover:border-[#F5B700] hover:text-[#F5B700] text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+                            title="Wyloguj użytkownika i wymuś zmianę hasła przy kolejnym logowaniu starym hasłem"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            Reset hasła
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => {
                               setEditingPwUser(acc.username);
                               setEditingPwValue('');
                             }}
                             className="p-1.5 rounded-lg bg-[#0D1016] border border-[#273041] text-slate-300 hover:text-white"
-                            title="Zmień hasło"
+                            title="Ustaw nowe hasło ręcznie"
                           >
                             <KeyRound className="w-3.5 h-3.5" />
                           </button>

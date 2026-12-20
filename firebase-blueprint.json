@@ -161,6 +161,15 @@
         "enabled": {
           "type": "boolean"
         },
+        "mustChangePassword": {
+          "type": "boolean",
+          "description": "Czy administrator wymusił zmianę hasła przy kolejnym logowaniu."
+        },
+        "sessionVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Wersja sesji inkrementowana przy resecie lub zmianie hasła w celu unieważnienia zapamiętanych sesji."
+        },
         "passwordSalt": {
           "type": "string",
           "minLength": 8,

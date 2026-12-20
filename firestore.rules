@@ -138,6 +138,8 @@ service cloud.firestore {
           'role',
           'isAdmin',
           'enabled',
+          'mustChangePassword',
+          'sessionVersion',
           'passwordSalt',
           'passwordHash',
           'updatedBy',
@@ -154,6 +156,8 @@ service cloud.firestore {
         && data.role.size() <= 60
         && data.isAdmin is bool
         && data.enabled is bool
+        && (!('mustChangePassword' in data) || data.mustChangePassword is bool)
+        && (!('sessionVersion' in data) || (data.sessionVersion is int && data.sessionVersion >= 1))
         && data.passwordSalt is string
         && data.passwordSalt.size() >= 8
         && data.passwordSalt.size() <= 64
@@ -163,10 +167,32 @@ service cloud.firestore {
         && data.passwordHash.matches('^[a-f0-9]{64}$')
         && data.updatedBy is string
         && isValidId(data.updatedBy)
-        && data.updatedBy == request.auth.uid
         && data.createdAt is timestamp
         && data.updatedAt is timestamp
         && data.updatedAt == request.time;
+    }
+
+    function isValidForcedPasswordReset(username) {
+      return existing().enabled == true
+        && existing().get('mustChangePassword', false) == true
+        && isValidBetaAccount(incoming(), username)
+        && incoming().mustChangePassword == false
+        && incoming().username == existing().username
+        && incoming().displayName == existing().displayName
+        && incoming().role == existing().role
+        && incoming().isAdmin == existing().isAdmin
+        && incoming().enabled == existing().enabled
+        && incoming().updatedBy == existing().updatedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().passwordHash != existing().passwordHash
+        && incoming().sessionVersion == (existing().get('sessionVersion', 1) + 1)
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'passwordSalt',
+          'passwordHash',
+          'mustChangePassword',
+          'sessionVersion',
+          'updatedAt'
+        ]);
     }
 
     function isValidBugReport(data) {
@@ -305,24 +331,32 @@ service cloud.firestore {
       allow create: if isSignedIn()
         && isValidUsername(username)
         && isValidBetaAccount(incoming(), username)
+        && incoming().updatedBy == request.auth.uid
         && incoming().createdAt == request.time
         && isAdmin();
-      allow update: if isSignedIn()
-        && isValidUsername(username)
-        && isValidBetaAccount(incoming(), username)
-        && incoming().username == existing().username
-        && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'displayName',
-          'role',
-          'isAdmin',
-          'enabled',
-          'passwordSalt',
-          'passwordHash',
-          'updatedBy',
-          'updatedAt'
-        ])
-        && isAdmin();
+      allow update: if isValidUsername(username) && (
+        (
+          isSignedIn()
+          && isValidBetaAccount(incoming(), username)
+          && incoming().updatedBy == request.auth.uid
+          && incoming().username == existing().username
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'role',
+            'isAdmin',
+            'enabled',
+            'mustChangePassword',
+            'sessionVersion',
+            'passwordSalt',
+            'passwordHash',
+            'updatedBy',
+            'updatedAt'
+          ])
+          && isAdmin()
+        )
+        || isValidForcedPasswordReset(username)
+      );
       allow delete: if isSignedIn() && isValidUsername(username) && isAdmin();
     }
 

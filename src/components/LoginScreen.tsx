@@ -1,20 +1,34 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Lock, LogIn, User, Loader2, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, Lock, LogIn, User, Loader2, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { AuthSession, verifyOperatorCredentials } from '../data/authUsers';
 import { verifyBetaAccountRemote } from '../services/remoteService';
 import { GzmNetworkPanel } from './GzmNetworkPanel';
+import { ForcePasswordChangeModal } from './ForcePasswordChangeModal';
 
 interface LoginScreenProps {
   onLogin: (session: AuthSession, remember: boolean) => void;
+  notice?: string | null;
+  onClearNotice?: () => void;
 }
 
-export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
+interface PendingResetState {
+  session: AuthSession;
+  remember: boolean;
+  oldPassword: string;
+}
+
+export const LoginScreen: React.FC<LoginScreenProps> = ({
+  onLogin,
+  notice,
+  onClearNotice,
+}) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingReset, setPendingReset] = useState<PendingResetState | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -23,11 +37,21 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
       return;
     }
     setError(null);
+    onClearNotice?.();
     setSubmitting(true);
 
     try {
       const remote = await verifyBetaAccountRemote(username, password);
       if (remote.status === 'ok') {
+        if (remote.session.mustChangePassword) {
+          setSubmitting(false);
+          setPendingReset({
+            session: remote.session,
+            remember,
+            oldPassword: password,
+          });
+          return;
+        }
         onLogin(remote.session, remember);
         return;
       }
@@ -52,6 +76,24 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
       return;
     }
     onLogin(session, remember);
+  };
+
+  const handleResetSuccess = (newSessionVersion: number) => {
+    if (!pendingReset) return;
+    const finalized: AuthSession = {
+      ...pendingReset.session,
+      mustChangePassword: false,
+      sessionVersion: newSessionVersion,
+    };
+    const shouldRemember = pendingReset.remember;
+    setPendingReset(null);
+    setPassword('');
+    onLogin(finalized, shouldRemember);
+  };
+
+  const handleResetCancel = () => {
+    setPendingReset(null);
+    setPassword('');
   };
 
   return (
@@ -92,6 +134,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
                 Wprowadź login i hasło przekazane do udziału w testach.
               </p>
             </div>
+
+            {notice && (
+              <div className="px-3.5 py-2.5 rounded-xl bg-amber-950/50 border border-[#F5B700]/60 text-xs font-medium text-[#fde68a] flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#F5B700]" />
+                <span>{notice}</span>
+              </div>
+            )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
               <label className="block space-y-1.5">
@@ -178,6 +227,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
           </div>
         </div>
       </div>
+
+      {pendingReset && (
+        <ForcePasswordChangeModal
+          username={pendingReset.session.username}
+          displayName={pendingReset.session.displayName}
+          oldPassword={pendingReset.oldPassword}
+          sessionVersion={pendingReset.session.sessionVersion ?? 1}
+          onSuccess={handleResetSuccess}
+          onCancel={handleResetCancel}
+        />
+      )}
     </div>
   );
 };

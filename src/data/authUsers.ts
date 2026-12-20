@@ -42,6 +42,8 @@ export interface AuthSession {
   role: string;
   depot: string;
   isAdmin: boolean;
+  sessionVersion?: number;
+  mustChangePassword?: boolean;
 }
 
 export function verifyOperatorCredentials(

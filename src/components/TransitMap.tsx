@@ -144,7 +144,17 @@ export const TransitMap: React.FC<TransitMapProps> = ({
       crossOrigin: true,
     }).addTo(map);
 
-    stopCanvasRendererRef.current = L.canvas({ padding: 0.4 });
+    // Custom panes guarantee click priority: stops ALWAYS sit above incident zones, closed streets, and route lines!
+    const linesPane = map.createPane('gzmLinesPane');
+    linesPane.style.zIndex = '410';
+    const incidentsPane = map.createPane('gzmIncidentsPane');
+    incidentsPane.style.zIndex = '420';
+    const stopsPane = map.createPane('gzmStopsPane');
+    stopsPane.style.zIndex = '440';
+    const incidentMarkersPane = map.createPane('gzmIncidentMarkersPane');
+    incidentMarkersPane.style.zIndex = '450';
+
+    stopCanvasRendererRef.current = L.canvas({ pane: 'gzmStopsPane', padding: 0.4 });
     linesLayerRef.current = L.layerGroup().addTo(map);
     detourLayerRef.current = L.layerGroup().addTo(map);
     incidentsLayerRef.current = L.layerGroup().addTo(map);
@@ -212,6 +222,58 @@ export const TransitMap: React.FC<TransitMapProps> = ({
     });
   }, [focusTarget, settings.animationsEnabled]);
 
+  // Stable content signatures so 250ms simulation ticks never wipe open stop tooltips or redraw unchanged layers!
+  const editableStopIdsKey = editableStopIds.join('\u001f');
+  const detourClosedStopIdsKey = detourClosedStopIds.join('\u001f');
+  const linesKey = React.useMemo(
+    () =>
+      lines
+        .map((l) => {
+          const dirs = l.directions
+            .map(
+              (d) =>
+                `${d.id}:${d.code}:${d.name}:${d.totalDistanceKm}:${d.totalMinutes}:${d.geometry.length}:${d.stops
+                  .map((s) => s.stopId)
+                  .join(',')}`
+            )
+            .join(';');
+          return `${l.id}:${l.number}:${l.color}:${l.active ? 1 : 0}:${dirs}`;
+        })
+        .join('|'),
+    [lines]
+  );
+  const incidentsKey = React.useMemo(
+    () =>
+      incidents
+        .filter((i) => !i.resolved)
+        .map(
+          (i) =>
+            `${i.id}:${i.lat}:${i.lon}:${i.radiusMeters}:${i.severity}:${i.requiresDetour ? 1 : 0}:${i.title}:${i.streetName}:${i.delayPenaltyMin}:${i.blockedSegments?.length ?? 0}`
+        )
+        .join('|'),
+    [incidents]
+  );
+  const detoursKey = React.useMemo(() => {
+    const saved = incidents
+      .filter((i) => !i.resolved && i.detours)
+      .map((i) => {
+        const entries = Object.entries(i.detours ?? {})
+          .map(([lid, dirs]) =>
+            Object.entries(dirs)
+              .map(([did, d]) => `${lid}/${did}:${d.geometry.length}:${d.totalDistanceKm}:${d.totalMinutes}`)
+              .join(',')
+          )
+          .join(';');
+        return `${i.id}[${entries}]`;
+      })
+      .join('|');
+    const prevStart = detourPreviewGeometry?.[0]?.join(',') ?? '';
+    const prevEnd = detourPreviewGeometry?.[detourPreviewGeometry.length - 1]?.join(',') ?? '';
+    const origLen = detourOriginalGeometry?.length ?? 0;
+    return `${saved}#${detourPreviewGeometry?.length ?? 0}:${prevStart}:${prevEnd}#${origLen}#${detourPreviewValid ? 1 : 0}`;
+  }, [incidents, detourPreviewGeometry, detourOriginalGeometry, detourPreviewValid]);
+  const isEditingStops = editableStopIdsKey.length > 0 || Boolean(highlightedLineId);
+
   // Render line routes
   useEffect(() => {
     const layer = linesLayerRef.current;
@@ -230,6 +292,7 @@ export const TransitMap: React.FC<TransitMapProps> = ({
 
         if (emphasized) {
           L.polyline(dir.geometry, {
+            pane: 'gzmLinesPane',
             color: '#0A0C10',
             weight: highlightedDirectionId === dir.id ? 8.5 : 6.5,
             opacity: 0.65,
@@ -240,23 +303,27 @@ export const TransitMap: React.FC<TransitMapProps> = ({
         }
 
         const polyline = L.polyline(dir.geometry, {
+          pane: 'gzmLinesPane',
           color: line.color,
           weight: emphasized ? (highlightedDirectionId === dir.id ? 5.5 : 4) : 2.5,
           opacity: emphasized ? 0.95 : 0.25,
           dashArray: dir.code === 'B' ? '9, 7' : undefined,
           lineCap: 'round',
           lineJoin: 'round',
+          interactive: !isEditingStops,
         });
 
-        polyline.bindTooltip(
-          `<div style="font-size:12px;font-weight:700">Linia ${line.number} · Kierunek ${dir.code}</div>` +
-            `<div style="font-size:11px;color:#cbd5e1">${dir.name} (${dir.totalDistanceKm} km · ${dir.totalMinutes} min)</div>`,
-          { sticky: true }
-        );
+        if (!isEditingStops) {
+          polyline.bindTooltip(
+            `<div style="font-size:12px;font-weight:700">Linia ${line.number} · Kierunek ${dir.code}</div>` +
+              `<div style="font-size:11px;color:#cbd5e1">${dir.name} (${dir.totalDistanceKm} km · ${dir.totalMinutes} min)</div>`,
+            { sticky: true }
+          );
+        }
         polyline.addTo(layer);
       }
     }
-  }, [lines, highlightedLineId, highlightedDirectionId]);
+  }, [linesKey, highlightedLineId, highlightedDirectionId, isEditingStops]);
 
   // Render saved detours & live detour editor preview
   useEffect(() => {
@@ -274,6 +341,7 @@ export const TransitMap: React.FC<TransitMapProps> = ({
           const det = lineDetours[dir.id];
           if (!det || det.geometry.length < 2) continue;
           L.polyline(det.geometry, {
+            pane: 'gzmLinesPane',
             color: '#050608',
             weight: 8,
             opacity: 0.72,
@@ -282,18 +350,22 @@ export const TransitMap: React.FC<TransitMapProps> = ({
             interactive: false,
           }).addTo(layer);
           const poly = L.polyline(det.geometry, {
+            pane: 'gzmLinesPane',
             color: '#38BDF8',
             weight: 4.5,
             opacity: 0.96,
             dashArray: '10, 6',
             lineCap: 'round',
             lineJoin: 'round',
+            interactive: !isEditingStops,
           });
-          poly.bindTooltip(
-            `<div style="font-size:12px;font-weight:700;color:#38BDF8">Objazd · Linia ${line.number} (Kier. ${dir.code})</div>` +
-              `<div style="font-size:11px;color:#cbd5e1">${det.totalDistanceKm} km · ${det.totalMinutes} min</div>`,
-            { sticky: true }
-          );
+          if (!isEditingStops) {
+            poly.bindTooltip(
+              `<div style="font-size:12px;font-weight:700;color:#38BDF8">Objazd · Linia ${line.number} (Kier. ${dir.code})</div>` +
+                `<div style="font-size:11px;color:#cbd5e1">${det.totalDistanceKm} km · ${det.totalMinutes} min</div>`,
+              { sticky: true }
+            );
+          }
           poly.addTo(layer);
         }
       }
@@ -302,6 +374,7 @@ export const TransitMap: React.FC<TransitMapProps> = ({
     // Live editor preview: dimmed red original route + glowing active detour preview
     if (detourOriginalGeometry && detourOriginalGeometry.length >= 2) {
       L.polyline(detourOriginalGeometry, {
+        pane: 'gzmLinesPane',
         color: '#EF4444',
         weight: 4,
         opacity: 0.45,
@@ -312,6 +385,7 @@ export const TransitMap: React.FC<TransitMapProps> = ({
 
     if (detourPreviewGeometry && detourPreviewGeometry.length >= 2) {
       L.polyline(detourPreviewGeometry, {
+        pane: 'gzmLinesPane',
         color: '#050608',
         weight: 9,
         opacity: 0.78,
@@ -320,6 +394,7 @@ export const TransitMap: React.FC<TransitMapProps> = ({
         interactive: false,
       }).addTo(layer);
       L.polyline(detourPreviewGeometry, {
+        pane: 'gzmLinesPane',
         color: detourPreviewValid ? '#38BDF8' : '#F97316',
         weight: 5.5,
         opacity: 1,
@@ -328,9 +403,9 @@ export const TransitMap: React.FC<TransitMapProps> = ({
         interactive: false,
       }).addTo(layer);
     }
-  }, [incidents, lines, detourPreviewGeometry, detourOriginalGeometry, detourPreviewValid]);
+  }, [detoursKey, linesKey, isEditingStops]);
 
-  // Render incident zones & blocked street segments with animated pulse ring
+  // Render incident zones & blocked street segments (ALWAYS non-blocking for stop clicks!)
   useEffect(() => {
     const layer = incidentsLayerRef.current;
     if (!layer) return;
@@ -343,6 +418,7 @@ export const TransitMap: React.FC<TransitMapProps> = ({
         inc.severity === 'high' ? '#EF4444' : inc.severity === 'medium' ? '#F5B700' : '#3B82F6';
 
       L.circle([inc.lat, inc.lon], {
+        pane: 'gzmIncidentsPane',
         radius: inc.radiusMeters,
         color,
         weight: inc.requiresDetour ? 2.5 : 2,
@@ -350,6 +426,7 @@ export const TransitMap: React.FC<TransitMapProps> = ({
         fillColor: color,
         fillOpacity: inc.requiresDetour ? 0.22 : 0.16,
         dashArray: '6, 5',
+        interactive: false,
       }).addTo(layer);
 
       // Draw exact closed street segments for street_closure events
@@ -357,6 +434,7 @@ export const TransitMap: React.FC<TransitMapProps> = ({
         for (const seg of inc.blockedSegments) {
           if (seg.length < 2) continue;
           L.polyline(seg, {
+            pane: 'gzmIncidentsPane',
             color: '#050608',
             weight: 10,
             opacity: 0.85,
@@ -364,17 +442,21 @@ export const TransitMap: React.FC<TransitMapProps> = ({
             interactive: false,
           }).addTo(layer);
           const blockedPoly = L.polyline(seg, {
+            pane: 'gzmIncidentsPane',
             color: '#EF4444',
             weight: 6,
             opacity: 1,
             dashArray: '10, 8',
             lineCap: 'round',
+            interactive: !isEditingStops,
           });
-          blockedPoly.bindTooltip(
-            `<div style="font-size:12px;font-weight:700;color:#EF4444">Zamknięty odcinek</div>` +
-              `<div style="font-size:11px;color:#cbd5e1">${inc.title} · ${inc.streetName}</div>`,
-            { sticky: true }
-          );
+          if (!isEditingStops) {
+            blockedPoly.bindTooltip(
+              `<div style="font-size:12px;font-weight:700;color:#EF4444">Zamknięty odcinek</div>` +
+                `<div style="font-size:11px;color:#cbd5e1">${inc.title} · ${inc.streetName}</div>`,
+              { sticky: true }
+            );
+          }
           blockedPoly.addTo(layer);
         }
       }
@@ -391,14 +473,22 @@ export const TransitMap: React.FC<TransitMapProps> = ({
         iconAnchor: [14, 14],
       });
 
-      const marker = L.marker([inc.lat, inc.lon], { icon, zIndexOffset: 500 });
-      marker.bindTooltip(
-        `<div style="font-size:12px;font-weight:700;color:${color}">${inc.title}</div>` +
-          `<div style="font-size:11px;color:#cbd5e1">${inc.streetName} · ${inc.requiresDetour ? 'Wymaga wyznaczenia objazdu' : `opóźn. +${inc.delayPenaltyMin} min`}</div>`
-      );
+      const marker = L.marker([inc.lat, inc.lon], {
+        pane: 'gzmIncidentMarkersPane',
+        icon,
+        zIndexOffset: 200,
+        interactive: !isEditingStops,
+      });
+      if (!isEditingStops) {
+        marker.bindTooltip(
+          `<div style="font-size:12px;font-weight:700;color:${color}">${inc.title}</div>` +
+            `<div style="font-size:11px;color:#cbd5e1">${inc.streetName} · ${inc.requiresDetour ? 'Wymaga wyznaczenia objazdu' : `opóźn. +${inc.delayPenaltyMin} min`}</div>`,
+          { direction: 'top', offset: [0, -14] }
+        );
+      }
       marker.addTo(layer);
     }
-  }, [incidents, settings.showIncidentZones]);
+  }, [incidentsKey, settings.showIncidentZones, isEditingStops]);
 
   // Render ALL GZM GTFS bus stops inside the visible viewport via fast Canvas renderer!
   useEffect(() => {
@@ -409,8 +499,11 @@ export const TransitMap: React.FC<TransitMapProps> = ({
     layer.clearLayers();
 
     const editableIndexMap = new Map<string, number>();
-    editableStopIds.forEach((id, idx) => editableIndexMap.set(id, idx + 1));
-    const closedStopSet = new Set(detourClosedStopIds);
+    const currentEditableIds = editableStopIdsKey ? editableStopIdsKey.split('\u001f') : [];
+    currentEditableIds.forEach((id, idx) => editableIndexMap.set(id, idx + 1));
+    const currentClosedIds = detourClosedStopIdsKey ? detourClosedStopIdsKey.split('\u001f') : [];
+    const closedStopSet = new Set(currentClosedIds);
+    const hasDetourPreview = detourPreviewGeometry !== null;
 
     const usedStopIds = new Set<string>();
     for (const l of lines) {
@@ -467,7 +560,8 @@ export const TransitMap: React.FC<TransitMapProps> = ({
         const m = L.marker([stop.lat, stop.lon], { icon, zIndexOffset: 430 });
         m.bindTooltip(
           `<div style="font-size:12px;font-weight:700;color:#EF4444">Zamknięty: ${stop.name}</div>` +
-            `<div style="font-size:11px;color:#cbd5e1">Przystanek w strefie zamknięcia ulicy</div>`
+            `<div style="font-size:11px;color:#cbd5e1">Przystanek w strefie zamknięcia ulicy</div>`,
+          { direction: 'top', offset: [0, -14] }
         );
         m.on('click', (e) => {
           L.DomEvent.stopPropagation(e);
@@ -475,7 +569,7 @@ export const TransitMap: React.FC<TransitMapProps> = ({
         });
         m.addTo(layer);
       } else if (orderNum !== undefined) {
-        const pinBg = isClosed ? '#EF4444' : detourPreviewGeometry !== null ? '#38BDF8' : '#F5B700';
+        const pinBg = isClosed ? '#EF4444' : hasDetourPreview ? '#38BDF8' : '#F5B700';
         const icon = L.divIcon({
           className: 'editable-stop-pin',
           html: `<div style="min-width:24px;height:24px;padding:0 5px;border-radius:9999px;background:${pinBg};color:#0A0C10;border:2px solid #0A0C10;box-shadow:0 3px 10px rgba(0,0,0,0.45);font-size:11px;font-weight:800;font-family:'JetBrains Mono',monospace;display:flex;align-items:center;justify-content:center;">${orderNum}</div>`,
@@ -483,7 +577,10 @@ export const TransitMap: React.FC<TransitMapProps> = ({
           iconAnchor: [12, 12],
         });
         const m = L.marker([stop.lat, stop.lon], { icon, zIndexOffset: 420 });
-        m.bindTooltip(`<div style="font-size:12px;font-weight:700">${orderNum}. ${stop.name}${isClosed ? ' (w strefie zamknięcia!)' : ''}</div>`);
+        m.bindTooltip(
+          `<div style="font-size:12px;font-weight:700">${orderNum}. ${stop.name}${isClosed ? ' (w strefie zamknięcia!)' : ''}</div>`,
+          { direction: 'top', offset: [0, -14] }
+        );
         m.on('click', (e) => {
           L.DomEvent.stopPropagation(e);
           onStopClickRef.current?.(stop);
@@ -492,6 +589,7 @@ export const TransitMap: React.FC<TransitMapProps> = ({
       } else {
         const radius = isUsed ? 6.5 : currentZoom >= 14 ? 5.5 : currentZoom >= 12 ? 4.5 : 3.5;
         const marker = L.circleMarker([stop.lat, stop.lon], {
+          pane: 'gzmStopsPane',
           renderer: canvasRenderer,
           radius,
           fillColor: stop.isCustom ? '#10B981' : isUsed ? '#F5B700' : '#0A0C10',
@@ -506,7 +604,7 @@ export const TransitMap: React.FC<TransitMapProps> = ({
             `<div style="font-size:11px;color:#cbd5e1">${cityTag}${stop.street ?? 'GTFS GZM'}${codeTag}</div>`,
           {
             direction: 'top',
-            offset: [0, -6],
+            offset: [0, -10],
             permanent: settings.showStopLabels && isUsed,
           }
         );
@@ -517,7 +615,7 @@ export const TransitMap: React.FC<TransitMapProps> = ({
         marker.addTo(layer);
       }
     }
-  }, [stops, lines, editableStopIds, detourClosedStopIds, detourPreviewGeometry, showAllStops, settings.showStopLabels, viewTick]);
+  }, [stops, linesKey, editableStopIdsKey, detourClosedStopIdsKey, detourPreviewGeometry !== null, showAllStops, settings.showStopLabels, viewTick]);
 
   // Helper to upsert persistent bus markers cleanly via setLatLng()
   const syncBusMarkers = (buses: ActiveBusState[]) => {

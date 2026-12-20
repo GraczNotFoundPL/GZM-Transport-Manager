@@ -300,12 +300,16 @@ export interface BetaAccountRecord {
   role: string;
   isAdmin: boolean;
   enabled: boolean;
+  mustChangePassword: boolean;
+  sessionVersion: number;
   passwordSalt: string;
   passwordHash: string;
   updatedBy: string;
   createdAt: Date | null;
   updatedAt: Date | null;
 }
+
+export type SessionInvalidationReason = 'blocked' | 'password_reset' | 'session_revoked';
 
 export type RemoteLoginResult =
   | { status: 'ok'; session: AuthSession }
@@ -366,6 +370,8 @@ export async function verifyBetaAccountRemote(
         role: typeof d.role === 'string' && d.role.trim() ? d.role : 'Betatester',
         depot: 'Program betatestów GZM',
         isAdmin: Boolean(d.isAdmin),
+        mustChangePassword: Boolean(d.mustChangePassword),
+        sessionVersion: typeof d.sessionVersion === 'number' && d.sessionVersion >= 1 ? d.sessionVersion : 1,
       },
     };
   } catch (error) {
@@ -375,15 +381,28 @@ export async function verifyBetaAccountRemote(
 
 export function subscribeBetaAccountStatus(
   rawUsername: string,
-  onBlocked: () => void
+  currentSessionVersion: number,
+  onInvalidated: (reason: SessionInvalidationReason) => void
 ): () => void {
   const username = normalizeBetaUsername(rawUsername);
   if (!isValidBetaUsername(username)) return () => {};
   return onSnapshot(
     doc(db, 'betaAccounts', username),
     (snap) => {
-      if (snap.exists() && snap.data().enabled === false) {
-        onBlocked();
+      if (!snap.exists()) return;
+      const d = snap.data();
+      if (d.enabled === false) {
+        onInvalidated('blocked');
+        return;
+      }
+      if (d.mustChangePassword === true) {
+        onInvalidated('password_reset');
+        return;
+      }
+      const remoteVersion =
+        typeof d.sessionVersion === 'number' && d.sessionVersion >= 1 ? d.sessionVersion : 1;
+      if (remoteVersion !== currentSessionVersion) {
+        onInvalidated('session_revoked');
       }
     },
     () => {
@@ -409,6 +428,9 @@ export function subscribeBetaAccountsAdmin(
           role: typeof d.role === 'string' ? d.role : 'Betatester',
           isAdmin: Boolean(d.isAdmin),
           enabled: d.enabled !== false,
+          mustChangePassword: Boolean(d.mustChangePassword),
+          sessionVersion:
+            typeof d.sessionVersion === 'number' && d.sessionVersion >= 1 ? d.sessionVersion : 1,
           passwordSalt: typeof d.passwordSalt === 'string' ? d.passwordSalt : '',
           passwordHash: typeof d.passwordHash === 'string' ? d.passwordHash : '',
           updatedBy: typeof d.updatedBy === 'string' ? d.updatedBy : '',
@@ -455,6 +477,8 @@ export async function createBetaAccount(input: {
       role: (input.role.trim() || (input.isAdmin ? 'Główny betatester' : 'Betatester')).slice(0, 60),
       isAdmin: Boolean(input.isAdmin),
       enabled: true,
+      mustChangePassword: false,
+      sessionVersion: 1,
       passwordSalt: salt,
       passwordHash: hash,
       updatedBy: user.uid,
@@ -482,7 +506,11 @@ export async function setBetaAccountEnabled(username: string, enabled: boolean) 
   }
 }
 
-export async function resetBetaAccountPassword(username: string, newPassword: string) {
+export async function resetBetaAccountPassword(
+  username: string,
+  newPassword: string,
+  currentSessionVersion = 1
+) {
   const user = auth.currentUser;
   if (!user) throw new Error('Najpierw zaloguj się kontem administratora Google.');
   if (newPassword.length < 4) {
@@ -491,14 +519,65 @@ export async function resetBetaAccountPassword(username: string, newPassword: st
   const normalized = normalizeBetaUsername(username);
   const salt = generateSaltHex(12);
   const hash = await hashPasswordWithSalt(newPassword, salt);
+  const nextVersion = (currentSessionVersion >= 1 ? currentSessionVersion : 1) + 1;
   const path = `betaAccounts/${normalized}`;
   try {
     await updateDoc(doc(db, 'betaAccounts', normalized), {
       passwordSalt: salt,
       passwordHash: hash,
+      mustChangePassword: false,
+      sessionVersion: nextVersion,
       updatedBy: user.uid,
       updatedAt: serverTimestamp(),
     });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function triggerBetaPasswordReset(username: string, currentSessionVersion = 1) {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Najpierw zaloguj się kontem administratora Google.');
+  const normalized = normalizeBetaUsername(username);
+  const nextVersion = (currentSessionVersion >= 1 ? currentSessionVersion : 1) + 1;
+  const path = `betaAccounts/${normalized}`;
+  try {
+    await updateDoc(doc(db, 'betaAccounts', normalized), {
+      mustChangePassword: true,
+      sessionVersion: nextVersion,
+      updatedBy: user.uid,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function completeForcedPasswordChange(
+  username: string,
+  newPassword: string,
+  currentSessionVersion = 1
+): Promise<number> {
+  if (newPassword.length < 4) {
+    throw new Error('Nowe hasło musi mieć minimum 4 znaki.');
+  }
+  const normalized = normalizeBetaUsername(username);
+  if (!isValidBetaUsername(normalized)) {
+    throw new Error('Nieprawidłowy login konta.');
+  }
+  const salt = generateSaltHex(12);
+  const hash = await hashPasswordWithSalt(newPassword, salt);
+  const nextVersion = (currentSessionVersion >= 1 ? currentSessionVersion : 1) + 1;
+  const path = `betaAccounts/${normalized}`;
+  try {
+    await updateDoc(doc(db, 'betaAccounts', normalized), {
+      passwordSalt: salt,
+      passwordHash: hash,
+      mustChangePassword: false,
+      sessionVersion: nextVersion,
+      updatedAt: serverTimestamp(),
+    });
+    return nextVersion;
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
